@@ -42,7 +42,8 @@ export function demoSession(): Session {
   const agent = {
     com: { atproto: { repo, identity: { resolveHandle: async () => ({ data: { did: 'did:plc:host' } }) } } },
     getProfile: async () => ({ data: { displayName: 'Andres Castañeda', handle: 'demo.bsky.social' } }),
-    uploadBlob: async () => ({ data: { blob: {} } }),
+    uploadBlob: async (bytes: Uint8Array) => ({ data: { blob: { demoUrl: URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'image/jpeg' })) } } }),
+    deletePost: async () => {},
     post: async () => ({ uri: 'at://did:plc:demo/app.bsky.feed.post/3demo' }),
   }
   return { did: 'did:plc:demo', agent: agent as any, oauth: { signOut: async () => {} } as any }

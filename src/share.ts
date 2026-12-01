@@ -300,7 +300,13 @@ export async function postToBluesky(agent: Agent, text: string, image: Blob, alt
     },
     createdAt: new Date().toISOString(),
   })
-  return res.uri
+  return { uri: res.uri, blob: data.blob }
+}
+
+/** Saves a picture to the runner's own account (no post). */
+export async function uploadPicture(agent: Agent, image: Blob) {
+  const { data } = await agent.uploadBlob(new Uint8Array(await image.arrayBuffer()), { encoding: 'image/jpeg' })
+  return data.blob
 }
 
 /** bsky.app URL for an at:// post URI. */

@@ -3,7 +3,7 @@ import { ACTIVITIES, ADMIN_HANDLES, APP_NAME, type ActivityType, HASHTAG, PLANS,
 import { initSession, signIn, signOut, type Session } from './auth'
 import {
   createTeam, deleteAll, deleteDay, effectiveTeams, emptyRoster, getProfile, isRemoved, listDays, rosterSet, saveDay,
-  saveProfile, saveRoster, teamCode, teamUri, updateTeam, type DayRecord, type Profile, type Roster, type Team, type Units,
+  photoUrl, saveProfile, saveRoster, teamCode, teamUri, updateTeam, type DayRecord, type Profile, type Roster, type Team, type Units,
 } from './data'
 import {
   currentDay, doorOpensAt, doorState, fmtDist, fmtDuration, fmtPace, metersFrom, milesToUnits, now,
@@ -11,8 +11,8 @@ import {
 } from './calendar'
 import { activitiesOn, connectStrava, disconnectStrava, handleStravaReturn, stravaAthlete, stravaConnected, stravaEnabled, type Activity } from './strava'
 import { attachHandleTypeahead } from './typeahead'
-import { loadEveryone, loadMembers, loadRoster, loadTeam, type Member, type MemberPost } from './members'
-import { defaultPostText, drawCard, graphemeLength, loadPhoto, postToBluesky, postUrl, shareImage, toJpeg, type CardInput } from './share'
+import { loadEveryone, loadMembers, loadRoster, loadTeam, pdsFor, type Member, type MemberPost } from './members'
+import { uploadPicture, defaultPostText, drawCard, graphemeLength, loadPhoto, postToBluesky, postUrl, shareImage, toJpeg, type CardInput } from './share'
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 const TERMS_KEY = 'runadvent:accepted-terms'
@@ -31,6 +31,7 @@ let session: Session | null = null
 let profile: Profile | null = null
 let days = new Map<number, DayRecord>()
 let myHandle = ''
+let myPds = ''
 let roster: Roster = emptyRoster()
 /** Teams I'm on, after the organizer's adds/removes. */
 const myTeams = () => (session ? effectiveTeams(session.did, profile, roster) : [])
@@ -446,7 +447,7 @@ function selfMember(): Member | null {
   return {
     did: session.did, handle: myHandle || prev?.handle || '', name: profile?.name || 'You', avatar: prev?.avatar,
     doors: s.doors, streak: s.streak, meters: s.meters, isYou: true, teams: myTeams(),
-    log: [...days.values()].sort((a, b) => a.day - b.day), posts: prev?.posts ?? [],
+    log: [...days.values()].sort((a, b) => a.day - b.day), posts: myPosts(prev?.posts ?? []),
   }
 }
 
@@ -528,6 +529,24 @@ async function renderTeams() {
 }
 
 // ── photos: member pages (option A) + team photo wall (option B) ──
+/** My pictures from my own door records (instant after add/change/remove). */
+function myPosts(fallback: MemberPost[]): MemberPost[] {
+  return [...days.values()]
+    .map((r): MemberPost | null => {
+      const own = myPds || isDemo ? photoUrl(myPds, session!.did, r.photo) : null
+      if (own) return { day: r.day, uri: r.postUri ?? '', rec: r, thumb: own, full: own, alt: `${profile?.name ?? 'Me'}, day ${r.day}` }
+      if (r.photo) return null
+      const old = fallback.find((p) => p.day === r.day && p.uri === r.postUri)
+      return old ? { ...old, rec: r } : null
+    })
+    .filter((p): p is MemberPost => !!p)
+    .sort((a, b) => b.day - a.day)
+}
+
+function refreshBoards() {
+  members = null
+  membersAt = 0
+}
 const VIEW_KEY = 'runadvent:team-view'
 const teamView = (): 'board' | 'wall' => (localStorage.getItem(VIEW_KEY) === 'wall' ? 'wall' : 'board')
 const teamBody = (team: string) => (teamView() === 'wall' ? wallHtml(team) : boardHtml(team))
@@ -627,9 +646,13 @@ function openPhoto(m: Member, p: MemberPost, fromMember: boolean) {
     <img class="photo-full" src="${esc(p.full)}" alt="${esc(p.alt)}" />
     <p class="photo-stats">${esc(statLine(p.rec, u))}</p>
     ${p.rec.note ? `<p class="note">“${esc(p.rec.note)}”</p>` : ''}
-    <a class="btn btn-blue" href="${postUrl(p.uri)}" target="_blank" rel="noopener">View & like on Bluesky 🦋</a>
+    ${p.uri ? `<a class="btn btn-blue" href="${postUrl(p.uri)}" target="_blank" rel="noopener">View & like on Bluesky 🦋</a>` : ''}
+    ${m.isYou ? `<button class="btn btn-ghost" data-manage>Change or remove this picture</button>` : ''}
     <button class="btn btn-ghost" data-back>${fromMember ? `Back to ${esc(m.name.split(' ')[0])}` : 'See all of ' + esc(m.name.split(' ')[0]) + '’s days'}</button>`,
-    (el) => $('[data-back]', el).addEventListener('click', () => openMember(m)))
+    (el) => {
+      $('[data-back]', el).addEventListener('click', () => openMember(m))
+      el.querySelector('[data-manage]')?.addEventListener('click', () => openDoor(p.day))
+    })
 }
 
 function boardHtml(team: string) {
@@ -984,6 +1007,105 @@ function editMemberTeams(m: Member, allTeams: string[]) {
     })
 }
 
+// ── door pictures: add / change / remove ──
+function currentPicture(rec: DayRecord): string | null {
+  const own = photoUrl(myPds, session!.did, rec.photo)
+  if (own && (myPds || isDemo)) return own
+  return selfMember()?.posts?.find((p) => p.day === rec.day)?.thumb ?? null
+}
+
+function pictureSection(rec: DayRecord) {
+  const pic = currentPicture(rec)
+  return `<div class="pic-box">
+    <span class="pic-label">Your picture</span>
+    ${pic
+      ? `<img class="pic-thumb" src="${esc(pic)}" alt="Your day ${rec.day} picture" />
+         <div class="pic-actions"><button class="btn btn-ghost" data-pic-add>🔄 Change picture</button>
+         <button class="btn btn-ghost danger" data-pic-remove>🗑️ Remove picture</button></div>`
+      : `<p class="small">Add a photo from your day. Your team sees it on the photo wall. No need to post it anywhere.</p>
+         <button class="btn btn-ghost" data-pic-add>📷 Add a picture</button>`}
+  </div>`
+}
+
+function openPictureEditor(day: number) {
+  const rec = days.get(day)
+  if (!rec) return
+  const s = stats(days)
+  const t = currentTeam()
+  const input: CardInput = { rec, units: units(), streak: s.streak, doors: s.doors, photo: null, team: t && teamInfo.get(t) ? teamLabel(t) : undefined, handle: myHandle }
+  const had = !!currentPicture(rec)
+  openSheet(`
+    <p class="eyebrow">Day ${day}</p>
+    <h2>${had ? 'Change your picture' : 'Add a picture'}</h2>
+    <div class="preview"><canvas aria-label="Picture preview"></canvas></div>
+    <label class="btn btn-ghost photo-btn"><input type="file" accept="image/*" hidden /><span>📷 Choose a photo</span></label>
+    <p class="error" hidden></p>
+    <button class="btn btn-green" data-save disabled>Save picture</button>
+    <p class="small center">Your stats are added to the photo, like the share card. It's saved in your Bluesky account (no post is made) and your teammates can see it.</p>`,
+    async (el) => {
+      const canvas = $<HTMLCanvasElement>('canvas', el)
+      const fileInput = $<HTMLInputElement>('input[type=file]', el)
+      const save = $<HTMLButtonElement>('[data-save]', el)
+      await drawCard(canvas, input)
+      fileInput.addEventListener('change', async () => {
+        const f = fileInput.files?.[0]
+        if (!f) return
+        try {
+          input.photo = await loadPhoto(f)
+          await drawCard(canvas, input)
+          $('.photo-btn span', el).textContent = '📷 Choose a different photo'
+          save.disabled = false
+        } catch {
+          showErr($('.error', el), "That photo couldn't be opened. Try a JPG or PNG.")
+        }
+      })
+      save.addEventListener('click', () =>
+        busy(save, 'Saving…', async () => {
+          const blob = await uploadPicture(session!.agent, await toJpeg(canvas))
+          const updated: DayRecord = { ...days.get(day)!, photo: blob }
+          await saveDay(session!.agent, session!.did, updated)
+          days.set(day, updated)
+          refreshBoards()
+          renderApp()
+          toast(had ? 'Picture updated 📸' : 'Picture added 📸')
+          openDoor(day)
+        }),
+      )
+    })
+}
+
+async function removePicture(day: number, btn: HTMLButtonElement) {
+  const rec = days.get(day)
+  if (!rec) return
+  openSheet(`
+    <p class="eyebrow">Day ${day}</p>
+    <h2>Remove this picture?</h2>
+    ${currentPicture(rec) ? `<img class="pic-thumb" src="${esc(currentPicture(rec)!)}" alt="" />` : ''}
+    <p>It comes off your calendar, your page and the team photo wall. Your miles or minutes for the day stay.</p>
+    ${rec.postUri ? `<label class="check"><input type="checkbox" name="del-post" /><span>Also delete my Bluesky post for this day</span></label>` : ''}
+    <button class="btn btn-red" data-confirm>Remove picture</button>
+    <button class="btn btn-ghost" data-cancel>Keep it</button>`,
+    (el) => {
+      $('[data-cancel]', el).addEventListener('click', () => openDoor(day))
+      $<HTMLButtonElement>('[data-confirm]', el).addEventListener('click', (e) =>
+        busy(e.currentTarget as HTMLButtonElement, 'Removing…', async () => {
+          const delPost = el.querySelector<HTMLInputElement>('input[name=del-post]')?.checked
+          if (delPost && rec.postUri) await session!.agent.deletePost(rec.postUri)
+          const { photo: _p, postUri: _u, ...rest } = rec
+          void _p
+          void _u
+          await saveDay(session!.agent, session!.did, rest)
+          days.set(day, rest)
+          refreshBoards()
+          renderApp()
+          toast(delPost ? 'Picture and post removed' : 'Picture removed')
+          openDoor(day)
+        }),
+      )
+    })
+  void btn
+}
+
 // ── door sheet ──
 function openDoor(day: number) {
   const today = currentDay()
@@ -1014,12 +1136,15 @@ function openDoor(day: number) {
         <div><b>${Math.round((rec.durationSeconds ?? 0) / 60)}<small>min</small></b><span>Minutes</span></div>
       </div>`}
       ${rec.note ? `<p class="note">“${esc(rec.note)}”</p>` : ''}
+      ${pictureSection(rec)}
       ${rec.postUri ? `<p class="small"><a href="${postUrl(rec.postUri)}" target="_blank" rel="noopener">View your Bluesky post →</a></p>` : ''}
       <button class="btn btn-blue" data-share>Share this door 📸</button>
       <button class="btn btn-ghost" data-edit>Edit</button>
       <button class="link danger" data-reset>Close this door again</button>`,
       (el) => {
         $('[data-share]', el).addEventListener('click', () => openShare(day))
+        el.querySelector('[data-pic-add]')?.addEventListener('click', () => openPictureEditor(day))
+        el.querySelector<HTMLButtonElement>('[data-pic-remove]')?.addEventListener('click', (e) => removePicture(day, e.currentTarget as HTMLButtonElement))
         $('[data-edit]', el).addEventListener('click', () => openLog(day))
         $<HTMLButtonElement>('[data-reset]', el).addEventListener('click', async (e) => {
           if (!confirm(`Reset day ${day}? This removes the run from your calendar.`)) return
@@ -1279,10 +1404,11 @@ function openShare(day: number, justOpened = false) {
         if (graphemeLength(ta.value) > 300) return toast('Bluesky posts max out at 300 characters.', 'err')
         busy(e.currentTarget as HTMLButtonElement, 'Posting…', async () => {
           const img = await toJpeg(canvas)
-          const uri = await postToBluesky(session!.agent, ta.value, img, alt())
-          const updated = { ...rec, postUri: uri }
+          const { uri, blob } = await postToBluesky(session!.agent, ta.value, img, alt())
+          const updated: DayRecord = { ...(days.get(day) ?? rec), postUri: uri, photo: blob }
           days.set(day, updated)
           await saveDay(session!.agent, session!.did, updated).catch(() => {})
+          refreshBoards()
           const p = $('.posted', el)
           p.hidden = false
           p.innerHTML = `Posted! 🎉 <a href="${postUrl(uri)}" target="_blank" rel="noopener">View on Bluesky →</a>`
@@ -1403,6 +1529,7 @@ async function boot() {
     const [p, d] = await Promise.all([getProfile(session.agent, session.did), listDays(session.agent, session.did), refreshRoster()])
     days = d
     profile = p
+    if (!isDemo) pdsFor(session.did).then((p) => (myPds = p)).catch(() => {})
     myHandle = await session.agent.getProfile({ actor: session.did }).then(({ data }) => data.handle).catch(() => '')
     if (!profile) {
       let name = ''

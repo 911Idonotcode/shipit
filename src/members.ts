@@ -1,6 +1,6 @@
 import { ADMIN_HANDLES, COLLECTION_DAY, COLLECTION_PROFILE, COLLECTION_ROSTER, YEAR } from './config'
 import { stats } from './calendar'
-import { effectiveTeams, emptyRoster, type DayRecord, type Profile, type Roster, type Team } from './data'
+import { effectiveTeams, emptyRoster, photoUrl, type DayRecord, type Profile, type Roster, type Team } from './data'
 
 /**
  * Team boards: runners who share a team with you, discovered via the Bluesky
@@ -58,6 +58,7 @@ async function memberDids(): Promise<string[]> {
 }
 
 /** The server (PDS) that hosts an account's records. */
+export const pdsFor = (did: string) => pdsOf(did)
 async function pdsOf(did: string): Promise<string> {
   const doc = did.startsWith('did:web:')
     ? await getJson(`https://${did.slice(8)}/.well-known/did.json`)
@@ -89,7 +90,7 @@ async function readMember(did: string, myTeams: Set<string> | 'all', roster: Ros
     }
     cursor = res.cursor ?? ''
   } while (cursor)
-  return { did, name: prof.name, days, teams: shared }
+  return { did, name: prof.name, days, teams: shared, pds }
 }
 
 /** Bluesky handles + avatars, 25 at a time. */
@@ -135,8 +136,9 @@ export async function loadMembers(self: { did: string; profile: Profile; days: M
   return finish([me, ...others], self.did)
 }
 
-async function finish(all: { did: string; name: string; days: Map<number, DayRecord>; teams: string[] }[], selfDid: string) {
-  const images = await postImages(all.flatMap((m) => [...m.days.values()].map((r) => r.postUri).filter((u): u is string => !!u)))
+async function finish(all: { did: string; name: string; days: Map<number, DayRecord>; teams: string[]; pds?: string }[], selfDid: string) {
+  const images = await postImages(all.flatMap((m) => [...m.days.values()].filter((r) => !r.photo).map((r) => r.postUri).filter((u): u is string => !!u)))
+  await Promise.all(all.filter((m) => !m.pds && [...m.days.values()].some((r) => r.photo)).map(async (m) => (m.pds = await pdsOf(m.did).catch(() => undefined))))
   const bsky = await bskyProfiles(all.map((m) => m.did))
   return all
     .map((m) => {
@@ -154,8 +156,13 @@ async function finish(all: { did: string; name: string; days: Map<number, DayRec
         teams: m.teams,
         log: [...m.days.values()].sort((a, b) => a.day - b.day),
         posts: [...m.days.values()]
-          .filter((r) => r.postUri && images.has(r.postUri))
-          .map((r) => ({ day: r.day, uri: r.postUri!, rec: r, ...images.get(r.postUri!)! }))
+          .map((r): MemberPost | null => {
+            const own = m.pds ? photoUrl(m.pds, m.did, r.photo) : null
+            if (own) return { day: r.day, uri: r.postUri ?? '', rec: r, thumb: own, full: own, alt: `${m.name}, day ${r.day}` }
+            const img = r.postUri ? images.get(r.postUri) : undefined
+            return img ? { day: r.day, uri: r.postUri!, rec: r, ...img } : null
+          })
+          .filter((p): p is MemberPost => !!p)
           .sort((a, b) => b.day - a.day),
       }
     })

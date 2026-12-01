@@ -612,17 +612,19 @@ function openMember(m: Member) {
       <div><b>${fmtDist(Math.round(toUnits(st.meters, u) * 10) / 10, u, false)}<small>${u}</small></b><span>Run / walk</span></div>
       <div><b>${Math.round(minutes)}<small>min</small></b><span>Other</span></div>
     </div>
-    <h3 class="mini-h">Their doors</h3>
+    <h3 class="mini-h">${m.isYou ? 'Your doors' : 'Their doors'}</h3>
+    ${m.isYou ? '<p class="small own-hint">Tap a finished day to add, change or remove its picture.</p>' : ''}
     <div class="mini-cal">${Array.from({ length: 24 }, (_, i) => i + 1)
       .map((d) => {
         const p = posts.get(d)
         const r = byDay.get(d)
         if (p) return `<button class="mc photo" data-day="${d}" style="background-image:url('${esc(p.thumb)}')" aria-label="Day ${d} picture"><span>${d}</span></button>`
+        if (r && m.isYou) return `<button class="mc done add" data-add-day="${d}" aria-label="Day ${d}: add a picture"><span>${d}</span><i>＋📷</i></button>`
         if (r) return `<span class="mc done" title="${esc(statLine(r, u))}"><span>${d}</span><i>✓</i></span>`
         return `<span class="mc ${d > today ? 'future' : ''}"><span>${d}</span></span>`
       })
       .join('')}</div>
-    <p class="small">📸 = a picture they posted · ✓ = done, no picture</p>
+    <p class="small">${m.isYou ? '📸 = has a picture · ＋📷 = done, tap to add a picture' : '📸 = a picture they posted · ✓ = done, no picture'}</p>
     ${(m.posts ?? []).length ? `<h3 class="mini-h">Latest</h3>
       ${(m.posts ?? []).slice(0, 3).map((p) => `<button class="latest" data-day="${p.day}">
         <img src="${esc(p.thumb)}" alt="${esc(p.alt)}" loading="lazy" />
@@ -634,6 +636,9 @@ function openMember(m: Member) {
           const p = posts.get(Number(b.dataset.day))
           if (p) openPhoto(m, p, true)
         }),
+      )
+      el.querySelectorAll<HTMLElement>('[data-add-day]').forEach((b) =>
+        b.addEventListener('click', () => openPictureEditor(Number(b.dataset.addDay))),
       )
     })
 }

@@ -1,5 +1,5 @@
 import './style.css'
-import { ADMIN_HANDLES, APP_NAME, HASHTAG, PLANS, QUOTES, WORKOUT_LABEL, type Plan, HOST_HANDLE, LAYOUT, YEAR } from './config'
+import { ACTIVITIES, ADMIN_HANDLES, APP_NAME, type ActivityType, HASHTAG, PLANS, QUOTES, WORKOUT_LABEL, type Plan, HOST_HANDLE, LAYOUT, YEAR } from './config'
 import { initSession, signIn, signOut, type Session } from './auth'
 import {
   createTeam, deleteAll, deleteDay, effectiveTeams, emptyRoster, getProfile, isRemoved, listDays, rosterSet, saveDay,
@@ -46,6 +46,10 @@ const quoteHtml = (d: number) => {
   const q = QUOTES[d]
   return q ? `<figure class="quote"><blockquote>“${esc(q.text)}”</blockquote><figcaption>— ${esc(q.who)}, <cite>${esc(q.film)}</cite></figcaption></figure>` : ''
 }
+const isRun = (r: DayRecord) => (r.activity ?? 'run') === 'run'
+/** "3 mi" for runs/walks, "45 min 💪" for the rest. */
+const recSummary = (r: DayRecord, u: Units) =>
+  isRun(r) ? fmtDist(toUnits(r.distanceMeters, u), u) : `${Math.round((r.durationSeconds ?? 0) / 60)} min ${ACTIVITIES[r.activity!].emoji}`
 const howHtml = (d: number) => (target(d).how ? `<p class="how">📝 ${esc(target(d).how!)}</p>` : '')
 const planOf = (uri: string): Plan => teamInfo.get(uri)?.level ?? 'easy'
 /** Suggestions follow the selected team's plan, or your own plan when solo. */
@@ -129,7 +133,7 @@ function renderLanding(error = '') {
       <h1 class="host">${APP_NAME} ${WREATH}</h1>
       <p class="subtitle">A Movement Advent Calendar</p>
       <p class="credit">made by <a href="https://bsky.app/profile/${esc(HOST_HANDLE)}" target="_blank" rel="noopener">@${esc(HOST_HANDLE)}</a></p>
-      <p class="lede">24 days. 24 runs or walks.<br/>Two plans: Easy going or Intermediate.</p>
+      <p class="lede">24 days. Run, walk, lift, ride or swim.<br/>Two plans: Easy going or Intermediate.</p>
       <button class="btn btn-ghost preview-btn" type="button" data-preview>👀 Preview Day</button>
       <div class="invite-banner" hidden></div>
       <form class="card join" novalidate>
@@ -140,6 +144,7 @@ function renderLanding(error = '') {
           <li><span>⚡</span>Intermediate: 2–6 miles on weekdays with hills &amp; intervals, up to 10 on Saturdays</li>
           <li><span>🌲</span>Saturdays are long-run days. Sundays stay short and change each week.</li>
           <li><span>✍️</span>Log the miles you do. Shorter or longer… it all counts.</li>
+          <li><span>💪</span>Not a running day? Log minutes of strength training, cycling or swimming instead.</li>
           <li><span>⏱️</span>No pace requirements. Run, jog, walk.</li>
           <li><span>🦋</span>Sign in with Bluesky. Your activity lives in your account.</li>
           <li><span>📸</span>Share your activity on Bluesky or Instagram</li>
@@ -328,8 +333,8 @@ function hero(today: number) {
     return `<section class="card hero stripe">
       <p class="eyebrow">Day ${today} · done ✅</p>
       <h3>${esc(t.title)}</h3>
-      <p class="target">${fmtDist(toUnits(rec.distanceMeters, u), u)}</p>
-      <button class="btn btn-blue" data-share-today>Share today's run</button>
+      <p class="target">${recSummary(rec, u)}</p>
+      <button class="btn btn-blue" data-share-today>Share today's ${isRun(rec) ? 'run' : 'workout'}</button>
       <p class="center small">Next door opens in</p>
       ${countdownBoxes(false)}
     </section>`
@@ -372,14 +377,14 @@ function door(day: number, size: string, today: number) {
   const rec = days.get(day)
   const u = units()
   const label =
-    state === 'done' ? `Day ${day}, done: ${fmtDist(toUnits(rec!.distanceMeters, u), u)}` :
+    state === 'done' ? `Day ${day}, done: ${recSummary(rec!, u)}` :
     state === 'locked' ? `Day ${day}, opens ${monthDay(day)}` :
     state === 'today' ? `Day ${day}, today's door` : `Day ${day}, open to catch up`
   return `<button class="door ${size} ${state} theme-${day % 5}" data-day="${day}" aria-label="${label}">
     <span class="rib-h"></span><span class="rib-v"></span><span class="bow"></span>
     <span class="num">${day}</span>
     <span class="flake" aria-hidden="true">❄</span>
-    ${state === 'done' ? `<span class="done-badge">✓ ${fmtDist(toUnits(rec!.distanceMeters, u), u)}</span>` : ''}
+    ${state === 'done' ? `<span class="done-badge">✓ ${recSummary(rec!, u)}</span>` : ''}
     ${state === 'open' ? `<span class="catchup">catch up</span>` : ''}
   </button>`
 }
@@ -872,11 +877,14 @@ function openDoor(day: number) {
       <p class="eyebrow">Day ${day} · ${monthDay(day)} · done ✅</p>
       <h2>${esc(t.title)}</h2>
       ${quoteHtml(day)}
-      <div class="stats in-sheet">
+      ${isRun(rec) ? `<div class="stats in-sheet">
         <div><b>${fmtDist(toUnits(rec.distanceMeters, u), u, false)}<small>${u}</small></b><span>Distance</span></div>
         <div><b>${rec.durationSeconds ? fmtDuration(rec.durationSeconds) : '–'}</b><span>Time</span></div>
         <div><b>${pace ? pace.split(' ')[0] : '–'}</b><span>Pace${pace ? ' /' + u : ''}</span></div>
-      </div>
+      </div>` : `<div class="stats in-sheet two">
+        <div><b>${ACTIVITIES[rec.activity!].emoji}</b><span>${ACTIVITIES[rec.activity!].label}</span></div>
+        <div><b>${Math.round((rec.durationSeconds ?? 0) / 60)}<small>min</small></b><span>Minutes</span></div>
+      </div>`}
       ${rec.note ? `<p class="note">“${esc(rec.note)}”</p>` : ''}
       ${rec.postUri ? `<p class="small"><a href="${postUrl(rec.postUri)}" target="_blank" rel="noopener">View your Bluesky post →</a></p>` : ''}
       <button class="btn btn-blue" data-share>Share this door 📸</button>
@@ -947,7 +955,7 @@ function openLog(day: number) {
   const t = target(day)
   const u = units()
   const rec = days.get(day)
-  const dist = rec ? toUnits(rec.distanceMeters, u) : milesToUnits(t.miles, u)
+  const dist = rec && isRun(rec) ? toUnits(rec.distanceMeters, u) : milesToUnits(t.miles, u)
   openSheet(`
     <p class="eyebrow">Day ${day} · ${monthDay(day)}${kind(day)}${day < currentDay() ? ' · catching up' : ''}</p>
     <h2>${esc(t.title)}</h2>
@@ -959,7 +967,11 @@ function openLog(day: number) {
       ? `<button class="btn btn-strava" type="button" data-import>Import from Strava</button><div class="strava-list" hidden></div>`
       : `<button class="link strava-link" type="button" data-connect>Connect Strava to import your runs</button>`) : ''}
     <form class="log" novalidate>
-      <div class="row">
+      <label class="field"><span>What did you do?</span>
+        <select name="activity">${(Object.keys(ACTIVITIES) as ActivityType[]).map((a) => `<option value="${a}" ${(rec?.activity ?? 'run') === a ? 'selected' : ''}>${ACTIVITIES[a].emoji} ${ACTIVITIES[a].label}</option>`).join('')}</select></label>
+      <div class="field minutes-field" hidden><span>Minutes</span>
+        <input name="minutes" inputmode="numeric" placeholder="e.g. 30" value="${rec && !isRun(rec) ? Math.round((rec.durationSeconds ?? 0) / 60) : ''}" /></div>
+      <div class="row run-fields">
         <label class="field"><span>Your ${u === 'mi' ? 'miles' : 'km'}</span>
           <input name="dist" inputmode="decimal" value="${fmtDist(dist, u, false)}" required /></label>
         <label class="field"><span>Time <em>(optional)</em></span>
@@ -973,6 +985,15 @@ function openLog(day: number) {
     (el) => {
       const form = $<HTMLFormElement>('form', el)
       let stravaId = rec?.stravaActivityId
+      const sel = form.elements.namedItem('activity') as HTMLSelectElement
+      const syncActivity = () => {
+        const run = sel.value === 'run'
+        $('.run-fields', form).hidden = !run
+        $('.minutes-field', form).hidden = run
+        el.querySelectorAll<HTMLElement>('.target-chip, .how, [data-import], [data-connect]').forEach((n) => n.classList.toggle('muted-off', !run))
+      }
+      sel.addEventListener('change', syncActivity)
+      syncActivity()
       el.querySelector('[data-connect]')?.addEventListener('click', connectStrava)
       el.querySelector<HTMLButtonElement>('[data-import]')?.addEventListener('click', (e) =>
         busy(e.currentTarget as HTMLButtonElement, 'Checking Strava…', async () => {
@@ -1013,15 +1034,26 @@ function openLog(day: number) {
       form.addEventListener('submit', async (e) => {
         e.preventDefault()
         const fd = new FormData(form)
-        const distVal = parseFloat(String(fd.get('dist')).replace(',', '.'))
-        const dur = parseDuration(String(fd.get('time') ?? ''))
+        const activity = (fd.get('activity') as ActivityType) || 'run'
         const err = $('.error', form)
-        if (!(distVal > 0 && distVal < 200)) return showErr(err, 'Enter how far you went.')
-        if (Number.isNaN(dur)) return showErr(err, 'Time looks off. Try 32:15 or 1:02:30.')
+        let distanceMeters = 0
+        let dur: number | undefined
+        if (activity === 'run') {
+          const distVal = parseFloat(String(fd.get('dist')).replace(',', '.'))
+          dur = parseDuration(String(fd.get('time') ?? ''))
+          if (!(distVal > 0 && distVal < 200)) return showErr(err, 'Enter how far you went.')
+          if (Number.isNaN(dur)) return showErr(err, 'Time looks off. Try 32:15 or 1:02:30.')
+          distanceMeters = Math.round(metersFrom(distVal, u))
+        } else {
+          const mins = parseInt(String(fd.get('minutes') ?? ''), 10)
+          if (!(mins > 0 && mins <= 600)) return showErr(err, 'Enter how many minutes you trained.')
+          dur = mins * 60
+        }
         const next: DayRecord = {
           year: YEAR,
           day,
-          distanceMeters: Math.round(metersFrom(distVal, u)),
+          ...(activity !== 'run' ? { activity } : {}),
+          distanceMeters,
           ...(dur ? { durationSeconds: dur } : {}),
           ...(String(fd.get('note') ?? '').trim() ? { note: String(fd.get('note')).trim() } : {}),
           ...(rec?.postUri ? { postUri: rec.postUri } : {}),
@@ -1110,8 +1142,8 @@ function openShare(day: number, justOpened = false) {
 
       const alt = () => {
         const u = input.units
-        const parts = [`Day ${day} of 24`, fmtDist(toUnits(rec.distanceMeters, u), u)]
-        if (rec.durationSeconds) parts.push(`time ${fmtDuration(rec.durationSeconds)}`, `pace ${fmtPace(rec.distanceMeters, rec.durationSeconds, u)}`)
+        const parts = [`Day ${day} of 24`, recSummary(rec, u)]
+        if (rec.durationSeconds && isRun(rec)) parts.push(`time ${fmtDuration(rec.durationSeconds)}`, `pace ${fmtPace(rec.distanceMeters, rec.durationSeconds, u)}`)
         return `${input.photo ? 'Run photo with' : `${APP_NAME} card with`} stats: ${parts.join(', ')}.`
       }
 

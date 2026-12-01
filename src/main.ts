@@ -11,7 +11,7 @@ import {
 } from './calendar'
 import { activitiesOn, connectStrava, disconnectStrava, handleStravaReturn, stravaAthlete, stravaConnected, stravaEnabled, type Activity } from './strava'
 import { attachHandleTypeahead } from './typeahead'
-import { loadEveryone, loadMembers, loadRoster, loadTeam, type Member } from './members'
+import { loadEveryone, loadMembers, loadRoster, loadTeam, type Member, type MemberPost } from './members'
 import { defaultPostText, drawCard, graphemeLength, loadPhoto, postToBluesky, postUrl, shareImage, toJpeg, type CardInput } from './share'
 
 const app = document.querySelector<HTMLDivElement>('#app')!
@@ -446,6 +446,7 @@ function selfMember(): Member | null {
   return {
     did: session.did, handle: myHandle || prev?.handle || '', name: profile?.name || 'You', avatar: prev?.avatar,
     doors: s.doors, streak: s.streak, meters: s.meters, isYou: true, teams: myTeams(),
+    log: [...days.values()].sort((a, b) => a.day - b.day), posts: prev?.posts ?? [],
   }
 }
 
@@ -472,8 +473,12 @@ async function renderTeams() {
     : ''
   area.innerHTML = `${chips}
     <p class="plan-line">Plan: <b>${PLANS[planOf(sel)].label}</b> · ${PLANS[planOf(sel)].range}${sel.split('/')[2] === session!.did ? ' · <button class="link inline" data-change-plan>Change</button>' : ''}</p>
+    <div class="seg view-tabs" role="tablist">
+      <label><input type="radio" name="tview" value="board" ${teamView() === 'board' ? 'checked' : ''}/><span>Board</span></label>
+      <label><input type="radio" name="tview" value="wall" ${teamView() === 'wall' ? 'checked' : ''}/><span>📸 Photo wall</span></label>
+    </div>
     <p class="board-sub">No rankings, just cheering each other on. 💛</p>
-    <div class="board-list">${members ? boardHtml(sel) : '<div class="board-loading"><span class="spinner"></span> Gathering the crew…</div>'}</div>
+    <div class="board-list">${members ? teamBody(sel) : '<div class="board-loading"><span class="spinner"></span> Gathering the crew…</div>'}</div>
     <div class="team-actions">
       <button class="btn btn-ghost" data-invite-team>${SEND_ICON} Invite to ${esc(teamLabel(sel))}</button>
       <button class="link" data-leave-team>Leave ${esc(teamLabel(sel))}</button>
@@ -484,6 +489,17 @@ async function renderTeams() {
       renderApp()
     }),
   )
+  area.querySelectorAll<HTMLInputElement>('input[name=tview]').forEach((r) =>
+    r.addEventListener('change', () => {
+      localStorage.setItem(VIEW_KEY, r.value)
+      const box = document.querySelector<HTMLElement>('.board-list')
+      if (box && members) {
+        box.innerHTML = teamBody(sel)
+        bindBoard(box)
+      }
+    }),
+  )
+  if (members) bindBoard($('.board-list', area))
   area.querySelector('[data-new-team]')?.addEventListener('click', openNewTeam)
   area.querySelector('[data-change-plan]')?.addEventListener('click', () => openChangePlan(sel))
   $('[data-invite-team]', area).addEventListener('click', () => inviteToTeam(sel))
@@ -505,7 +521,115 @@ async function renderTeams() {
     membersLoading = false
   }
   const fresh = document.querySelector<HTMLElement>('.board-list')
-  if (fresh) fresh.innerHTML = boardHtml(currentTeam()!)
+  if (fresh) {
+    fresh.innerHTML = teamBody(currentTeam()!)
+    bindBoard(fresh)
+  }
+}
+
+// ── photos: member pages (option A) + team photo wall (option B) ──
+const VIEW_KEY = 'runadvent:team-view'
+const teamView = (): 'board' | 'wall' => (localStorage.getItem(VIEW_KEY) === 'wall' ? 'wall' : 'board')
+const teamBody = (team: string) => (teamView() === 'wall' ? wallHtml(team) : boardHtml(team))
+const teamList = (team: string) => {
+  const me = selfMember()
+  return [...(me ? [me] : []), ...(members ?? []).filter((m) => !m.isYou && m.teams.includes(team))]
+}
+
+function bindBoard(box: HTMLElement) {
+  const list = teamList(currentTeam()!)
+  box.querySelectorAll<HTMLElement>('[data-member]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const m = list.find((x) => x.did === b.dataset.member)
+      if (m) openMember(m)
+    }),
+  )
+  box.querySelectorAll<HTMLElement>('[data-photo]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const [did, day] = b.dataset.photo!.split('|')
+      const m = list.find((x) => x.did === did)
+      const post = m?.posts?.find((p) => p.day === Number(day))
+      if (m && post) openPhoto(m, post, false)
+    }),
+  )
+}
+
+const statLine = (r: DayRecord, u: Units) => {
+  const parts = [recSummary(r, u)]
+  if (isRun(r) && r.durationSeconds) parts.push(fmtDuration(r.durationSeconds), fmtPace(r.distanceMeters, r.durationSeconds, u))
+  return parts.join(' · ')
+}
+const avatarHtml = (m: Member, cls = 'av') =>
+  m.avatar ? `<img class="${cls}" src="${esc(m.avatar)}" alt="" loading="lazy" />` : `<span class="${cls}">${esc((m.name.trim()[0] || '?').toUpperCase())}</span>`
+
+function wallHtml(team: string) {
+  const u = units()
+  const items = teamList(team)
+    .flatMap((m) => (m.posts ?? []).map((p) => ({ m, p })))
+    .sort((a, b) => b.p.day - a.p.day || a.m.name.localeCompare(b.m.name))
+  if (!items.length) return `<p class="small board-note wall-empty">No pictures yet. Posts shared to Bluesky from a door show up here. 📸</p>`
+  return `<div class="wall">${items
+    .map(({ m, p }) => `<button class="wall-card" data-photo="${esc(m.did)}|${p.day}" aria-label="${esc(m.name)}, day ${p.day}">
+      <img src="${esc(p.thumb)}" alt="${esc(p.alt)}" loading="lazy" />
+      <span class="wall-cap">${avatarHtml(m, 'av mini')}<span><b>${esc(m.name.split(' ')[0])}${m.isYou ? ' (you)' : ''}</b><small>Day ${p.day} · ${recSummary(p.rec, u)}</small></span></span>
+    </button>`)
+    .join('')}</div>
+    <p class="small board-note">Pictures people posted to Bluesky from their doors. Tap one to see it full size.</p>`
+}
+
+function openMember(m: Member) {
+  const u = units()
+  const byDay = new Map((m.log ?? []).map((r) => [r.day, r]))
+  const posts = new Map((m.posts ?? []).map((p) => [p.day, p]))
+  const today = Math.min(currentDay(), 24)
+  const minutes = (m.log ?? []).filter((r) => !isRun(r)).reduce((n, r) => n + (r.durationSeconds ?? 0) / 60, 0)
+  const st = m.log ? stats(byDay) : { doors: m.doors, streak: m.streak, meters: m.meters }
+  openSheet(`
+    <div class="member-head">${avatarHtml(m, 'av big')}<div><h2>${esc(m.name)}${m.isYou ? ' <em>(you)</em>' : ''}</h2>
+      ${m.handle ? `<a class="small" href="https://bsky.app/profile/${esc(m.handle)}" target="_blank" rel="noopener">@${esc(m.handle)}</a>` : ''}</div></div>
+    <div class="stats in-sheet four">
+      <div><b>${st.doors}<small>/24</small></b><span>Days</span></div>
+      <div><b>${st.streak}${st.streak >= 2 ? ' ✓' : ''}</b><span>Streak</span></div>
+      <div><b>${fmtDist(Math.round(toUnits(st.meters, u) * 10) / 10, u, false)}<small>${u}</small></b><span>Run / walk</span></div>
+      <div><b>${Math.round(minutes)}<small>min</small></b><span>Other</span></div>
+    </div>
+    <h3 class="mini-h">Their doors</h3>
+    <div class="mini-cal">${Array.from({ length: 24 }, (_, i) => i + 1)
+      .map((d) => {
+        const p = posts.get(d)
+        const r = byDay.get(d)
+        if (p) return `<button class="mc photo" data-day="${d}" style="background-image:url('${esc(p.thumb)}')" aria-label="Day ${d} picture"><span>${d}</span></button>`
+        if (r) return `<span class="mc done" title="${esc(statLine(r, u))}"><span>${d}</span><i>✓</i></span>`
+        return `<span class="mc ${d > today ? 'future' : ''}"><span>${d}</span></span>`
+      })
+      .join('')}</div>
+    <p class="small">📸 = a picture they posted · ✓ = done, no picture</p>
+    ${(m.posts ?? []).length ? `<h3 class="mini-h">Latest</h3>
+      ${(m.posts ?? []).slice(0, 3).map((p) => `<button class="latest" data-day="${p.day}">
+        <img src="${esc(p.thumb)}" alt="${esc(p.alt)}" loading="lazy" />
+        <span><b>Day ${p.day}</b><small>${esc(statLine(p.rec, u))}</small>${p.rec.note ? `<small class="note">“${esc(p.rec.note)}”</small>` : ''}</span>
+      </button>`).join('')}` : ''}`,
+    (el) => {
+      el.querySelectorAll<HTMLElement>('[data-day]').forEach((b) =>
+        b.addEventListener('click', () => {
+          const p = posts.get(Number(b.dataset.day))
+          if (p) openPhoto(m, p, true)
+        }),
+      )
+    })
+}
+
+function openPhoto(m: Member, p: MemberPost, fromMember: boolean) {
+  const u = units()
+  const t = target(p.day)
+  openSheet(`
+    <div class="member-head small-head">${avatarHtml(m, 'av')}<div><b>${esc(m.name)}</b><br/><span class="small">Day ${p.day} · ${esc(t.title)}</span></div></div>
+    <img class="photo-full" src="${esc(p.full)}" alt="${esc(p.alt)}" />
+    <p class="photo-stats">${esc(statLine(p.rec, u))}</p>
+    ${p.rec.note ? `<p class="note">“${esc(p.rec.note)}”</p>` : ''}
+    <a class="btn btn-blue" href="${postUrl(p.uri)}" target="_blank" rel="noopener">View & like on Bluesky 🦋</a>
+    <button class="btn btn-ghost" data-back>${fromMember ? `Back to ${esc(m.name.split(' ')[0])}` : 'See all of ' + esc(m.name.split(' ')[0]) + '’s days'}</button>`,
+    (el) => $('[data-back]', el).addEventListener('click', () => openMember(m)))
 }
 
 function boardHtml(team: string) {
@@ -520,7 +644,7 @@ function boardHtml(team: string) {
       return `<li class="member${m.isYou ? ' you' : ''}">
         ${m.avatar ? `<img class="av" src="${esc(m.avatar)}" alt="" loading="lazy" />` : `<span class="av">${initial}</span>`}
         <span class="who">
-          <b>${esc(m.name)}${m.isYou ? ' <em>(you)</em>' : ''}</b>
+          <button class="who-btn" data-member="${esc(m.did)}"><b>${esc(m.name)}${m.isYou ? ' <em>(you)</em>' : ''}</b>${(m.posts ?? []).length ? ` <span class="pic-count">📸 ${(m.posts ?? []).length}</span>` : ''}</button>
           ${m.handle ? `<a href="https://bsky.app/profile/${esc(m.handle)}" target="_blank" rel="noopener">@${esc(m.handle)}</a>` : ''}
         </span>
         <span class="c streak" title="${onStreak ? `${m.streak}-day streak` : 'Not on a streak right now'}">${onStreak ? '<i class="tick" aria-label="On a streak">✓</i>' : '<span class="sr">No streak</span>'}</span>
@@ -533,6 +657,7 @@ function boardHtml(team: string) {
     <div class="board-head"><span>${count} ${count === 1 ? 'runner' : 'runners'}</span><span class="c">Streak</span><span class="c">Days</span><span class="c">${u === 'mi' ? 'Miles' : 'Km'}</span></div>
     <ul>${rows}</ul>
     ${count <= 1 ? '<p class="small board-note">Just you so far. Send the invite link to bring friends in! 👇</p>' : ''}
+    <p class="small board-note">Tap a name to see their days and pictures.</p>
     <p class="small board-note">✓ = on a streak (2+ days in a row)${membersError ? ' · Couldn’t reach everyone right now. Showing what we could.' : ''}</p>
     ${profile?.showOnBoard === false ? '<p class="small board-note">You’re hidden from team boards. Change it in Settings ⚙️</p>' : ''}`
 }
@@ -717,9 +842,12 @@ async function demoAll(): Promise<Member[]> {
   const d = await import('./demo')
   return d.demoEveryone(session!.did, profile!.teams ?? []).map((m) => ({ ...m, teams: effectiveTeams(m.did, { teams: m.teams, leftTeams: m.isYou ? profile!.leftTeams : [] }, roster) }))
 }
+let demoPics: Awaited<ReturnType<typeof import('./demo')['demoPhotos']>> | null = null
 async function demoBoard(): Promise<Member[]> {
   const mine = new Set(myTeams())
-  return (await demoAll()).map((m) => ({ ...m, teams: m.teams.filter((t) => mine.has(t)) })).filter((m) => m.isYou || m.teams.length)
+  const list = (await demoAll()).map((m) => ({ ...m, teams: m.teams.filter((t) => mine.has(t)) })).filter((m) => m.isYou || m.teams.length)
+  demoPics ??= await (await import('./demo')).demoPhotos(list, Math.min(currentDay(), 24))
+  return list.map((m) => ({ ...m, posts: demoPics!.posts[m.did] ?? [], log: m.isYou ? [...days.values()] : demoPics!.logs[m.did] ?? [] }))
 }
 
 async function refreshRoster() {

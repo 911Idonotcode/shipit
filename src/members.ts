@@ -22,6 +22,19 @@ export interface Member {
   meters: number
   isYou: boolean
   teams: string[]
+  /** Their opened doors (for the profile view). */
+  log?: DayRecord[]
+  /** Pictures they posted to Bluesky from the app, newest day first. */
+  posts?: MemberPost[]
+}
+
+export interface MemberPost {
+  day: number
+  uri: string
+  thumb: string
+  full: string
+  alt: string
+  rec: DayRecord
 }
 
 async function getJson(url: string) {
@@ -123,6 +136,7 @@ export async function loadMembers(self: { did: string; profile: Profile; days: M
 }
 
 async function finish(all: { did: string; name: string; days: Map<number, DayRecord>; teams: string[] }[], selfDid: string) {
+  const images = await postImages(all.flatMap((m) => [...m.days.values()].map((r) => r.postUri).filter((u): u is string => !!u)))
   const bsky = await bskyProfiles(all.map((m) => m.did))
   return all
     .map((m) => {
@@ -138,6 +152,11 @@ async function finish(all: { did: string; name: string; days: Map<number, DayRec
         meters: s.meters,
         isYou: m.did === selfDid,
         teams: m.teams,
+        log: [...m.days.values()].sort((a, b) => a.day - b.day),
+        posts: [...m.days.values()]
+          .filter((r) => r.postUri && images.has(r.postUri))
+          .map((r) => ({ day: r.day, uri: r.postUri!, rec: r, ...images.get(r.postUri!)! }))
+          .sort((a, b) => b.day - a.day),
       }
     })
     .sort((a, b) => Number(b.isYou) - Number(a.isYou) || a.name.localeCompare(b.name))
@@ -185,4 +204,23 @@ export async function loadRoster(): Promise<Roster> {
   } catch {
     return emptyRoster() // no roster yet
   }
+}
+
+/** Looks up the first image of each Bluesky post (public, 25 at a time). Deleted posts simply drop out. */
+async function postImages(uris: string[]) {
+  const out = new Map<string, { thumb: string; full: string; alt: string }>()
+  for (let i = 0; i < uris.length; i += 25) {
+    const q = new URLSearchParams()
+    uris.slice(i, i + 25).forEach((u) => q.append('uris', u))
+    try {
+      const res = await getJson(`${APPVIEW}/xrpc/app.bsky.feed.getPosts?${q}`)
+      for (const p of res.posts ?? []) {
+        const img = p.embed?.images?.[0]
+        if (img) out.set(p.uri, { thumb: img.thumb, full: img.fullsize, alt: img.alt ?? '' })
+      }
+    } catch {
+      /* pictures are a bonus; the board still works */
+    }
+  }
+  return out
 }

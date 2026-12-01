@@ -397,7 +397,7 @@ async function invite() {
   const t = currentTeam()
   if (t) return inviteToTeam(t)
   const url = siteUrl()
-  const text = `I'm doing ${APP_NAME}: 24 runs or walks, 1–5 miles on weekdays and long ones on weekends. Join me! 🎄 #${HASHTAG}`
+  const text = `I'm doing ${APP_NAME}, a movement advent calendar: 24 days to run, walk, lift, ride or swim. Join me! 🎄 #${HASHTAG}`
   if (navigator.share) {
     try {
       return await navigator.share({ title: APP_NAME, text, url })
@@ -778,7 +778,7 @@ async function setMembership(uri: string, join: boolean) {
 function inviteToTeam(uri: string, justCreated = false) {
   const link = `${siteUrl()}?team=${encodeURIComponent(teamCode(uri))}`
   const label = teamLabel(uri)
-  const text = `Join my team ${label} in ${APP_NAME}! 24 runs or walks. 🎄 #${HASHTAG}`
+  const text = `Join my team ${label} in ${APP_NAME}! 24 days to run, walk, lift, ride or swim. 🎄 #${HASHTAG}`
   openSheet(`
     ${justCreated ? `<p class="eyebrow">Team created 🎉</p>` : ''}
     <h2>Invite to ${esc(label)}</h2>

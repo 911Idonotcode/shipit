@@ -350,6 +350,15 @@ h1, h2, h3, .num, .btn, .countdown b, .stats b, .target { font-family: var(--dis
 .quote figcaption { margin-top: 6px; font-size: 13px; color: var(--muted); }
 .quote cite { font-style: normal; }
 
+/* ── door picture ── */
+.pic-box { margin: 4px 0 14px; padding: 14px; border-radius: 18px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); }
+.pic-label { display: block; font-family: var(--display); font-weight: 800; margin-bottom: 8px; }
+.pic-box .small { margin: 0 0 10px; }
+.pic-box .btn { margin-bottom: 0; }
+.pic-thumb { display: block; width: 100%; max-width: 220px; border-radius: 14px; margin: 0 auto 10px; }
+.pic-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pic-actions .btn { font-size: 15px; padding: 13px 10px; }
+
 /* ── photos ── */
 .view-tabs { display: inline-flex; margin: 0 0 10px; }
 .who-btn { display: block; padding: 0; border: 0; background: none; text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

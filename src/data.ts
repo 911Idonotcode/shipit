@@ -31,6 +31,8 @@ export interface DayRecord {
   note?: string
   /** Strava activity this was imported from, if any. */
   stravaActivityId?: number
+  /** The door's picture (share-card JPEG), stored as a blob in the runner's own account. */
+  photo?: unknown
   /** URI of the Bluesky post, if the runner shared it. */
   postUri?: string
   completedAt: string
@@ -189,4 +191,19 @@ export async function saveRoster(agent: Agent, did: string, roster: Roster) {
     record: { $type: COLLECTION_ROSTER, ...roster },
     validate: false,
   })
+}
+
+/** CID of a stored picture, whether read raw (JSON) or through the API client (BlobRef). */
+export function blobCid(photo: unknown): string | null {
+  const p = photo as { ref?: { $link?: string; toString?: () => string } } | undefined
+  if (!p?.ref) return null
+  return p.ref.$link ?? p.ref.toString?.() ?? null
+}
+
+/** Public URL of a stored picture, served by the runner's own server. */
+export function photoUrl(pds: string, did: string, photo: unknown): string | null {
+  const demo = (photo as { demoUrl?: string } | undefined)?.demoUrl
+  if (demo) return demo
+  const cid = blobCid(photo)
+  return cid ? `${pds.replace(/\/$/, '')}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${cid}` : null
 }

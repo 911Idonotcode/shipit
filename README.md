@@ -1,6 +1,6 @@
-# 24 Days of Run-Mas
+# 24 Days of Move-Mas
 
-24 days. 24 runs or walks. 1–5 miles on weekdays. Weekends go long. Hosted by [@acastanedalife.bsky.social](https://bsky.app/profile/acastanedalife.bsky.social).
+A movement advent calendar: 24 days to run, walk, lift, ride or swim. Hosted by [@acastanedalife.bsky.social](https://bsky.app/profile/acastanedalife.bsky.social).
 
 **Live site:** https://911idonotcode.github.io/shipit/
 

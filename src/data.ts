@@ -1,5 +1,5 @@
 import type { Agent } from '@atproto/api'
-import { COLLECTION_DAY, COLLECTION_PROFILE, COLLECTION_ROSTER, COLLECTION_TEAM, YEAR, type Plan } from './config'
+import { COLLECTION_DAY, COLLECTION_PROFILE, COLLECTION_ROSTER, COLLECTION_TEAM, YEAR, type ActivityType, type Plan } from './config'
 
 export type Units = 'mi' | 'km'
 
@@ -22,7 +22,9 @@ export interface Profile {
 export interface DayRecord {
   year: number
   day: number
-  /** Distance always stored in meters so units can change later. */
+  /** What they did (default: run/walk). */
+  activity?: ActivityType
+  /** Distance always stored in meters so units can change later (0 for minutes-only activities). */
   distanceMeters: number
   /** Optional moving time. */
   durationSeconds?: number

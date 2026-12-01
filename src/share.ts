@@ -1,5 +1,5 @@
 import { RichText, type Agent } from '@atproto/api'
-import { APP_NAME, HASHTAG } from './config'
+import { ACTIVITIES, APP_NAME, HASHTAG } from './config'
 import { fmtDist, fmtDuration, fmtPace, target, toUnits } from './calendar'
 import type { DayRecord, Units } from './data'
 
@@ -153,21 +153,23 @@ export async function drawCard(canvas: HTMLCanvasElement, input: CardInput) {
   let y = H - 470
   ctx.fillStyle = C.cream
   ctx.font = '800 46px Gabarito'
-  ctx.fillText(t.title, 64, y)
+  ctx.fillText((rec.activity ?? 'run') === 'run' ? t.title : ACTIVITIES[rec.activity!].label, 64, y)
 
   y += 150
+  const act = rec.activity ?? 'run'
   ctx.fillStyle = C.gold
   ctx.font = '800 170px Gabarito'
-  const distStr = fmtDist(dist, units, false)
-  ctx.fillText(distStr, 58, y)
-  const dw = ctx.measureText(distStr).width
+  const bigStr = act === 'run' ? fmtDist(dist, units, false) : String(Math.round((rec.durationSeconds ?? 0) / 60))
+  ctx.fillText(bigStr, 58, y)
+  const dw = ctx.measureText(bigStr).width
   ctx.font = '800 64px Gabarito'
-  ctx.fillText(units, 58 + dw + 18, y)
+  ctx.fillText(act === 'run' ? units : 'min', 58 + dw + 18, y)
 
   // stat chips
   const chips: [string, string][] = []
-  if (rec.durationSeconds) chips.push(['TIME', fmtDuration(rec.durationSeconds)])
-  if (rec.durationSeconds) chips.push(['PACE', fmtPace(rec.distanceMeters, rec.durationSeconds, units)])
+  if (act !== 'run') chips.push(['ACTIVITY', `${ACTIVITIES[act].emoji} ${ACTIVITIES[act].label.split(' ')[0]}`])
+  if (act === 'run' && rec.durationSeconds) chips.push(['TIME', fmtDuration(rec.durationSeconds)])
+  if (act === 'run' && rec.durationSeconds) chips.push(['PACE', fmtPace(rec.distanceMeters, rec.durationSeconds, units)])
   chips.push(['STREAK', `${input.streak} ${input.streak === 1 ? 'day' : 'days'}`])
   if (chips.length < 3) chips.push(['DOORS', `${input.doors}/24`])
   const gap = 18
@@ -266,14 +268,15 @@ export async function toJpeg(canvas: HTMLCanvasElement, maxBytes = 950_000): Pro
 
 export function defaultPostText(input: CardInput): string {
   const { rec, units } = input
-  const parts = [fmtDist(toUnits(rec.distanceMeters, units), units)]
-  if (rec.durationSeconds) {
+  const act = rec.activity ?? 'run'
+  const parts = act === 'run' ? [fmtDist(toUnits(rec.distanceMeters, units), units)] : [`${Math.round((rec.durationSeconds ?? 0) / 60)} min ${ACTIVITIES[act].verb}`]
+  if (act === 'run' && rec.durationSeconds) {
     parts.push(fmtDuration(rec.durationSeconds))
     parts.push(fmtPace(rec.distanceMeters, rec.durationSeconds, units))
   }
   const lines = [
     `🎁 Day ${rec.day} of ${APP_NAME}: done!${input.team ? ` Team ${input.team}` : ''}`,
-    `🏃 ${parts.join(' · ')}`,
+    `${ACTIVITIES[act].emoji} ${parts.join(' · ')}`,
   ]
   if (input.streak > 1) lines.push(`🔥 ${input.streak}-day streak`)
   lines.push('', `#${HASHTAG}`)

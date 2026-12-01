@@ -3,7 +3,7 @@
 // ─────────────────────────────────────────────────────────────
 
 /** The calendar's name, used in titles, posts and invites. */
-export const APP_NAME = '24 Days of Run-Mas'
+export const APP_NAME = '24 Days of Move-Mas'
 
 /** Your Bluesky handle — shown as a small "made by" credit. */
 export const HOST_HANDLE = 'acastanedalife.bsky.social'
@@ -125,6 +125,15 @@ export const QUOTES: Record<number, { text: string; who: string; film: string }>
   22: { text: 'It came without ribbons! It came without tags! It came without packages, boxes or bags!', who: 'The Grinch', film: GRINCH },
   23: { text: "I'm the Grinch that stole Christmas. And I'm... sorry.", who: 'The Grinch', film: GRINCH },
   24: { text: "There's room for everyone on the nice list.", who: 'Buddy', film: ELF },
+}
+
+/** What runners can log on a door. Run/walk is logged in miles; the rest in minutes. */
+export type ActivityType = 'run' | 'strength' | 'cycle' | 'swim'
+export const ACTIVITIES: Record<ActivityType, { label: string; emoji: string; verb: string }> = {
+  run: { label: 'Run / walk', emoji: '🏃', verb: 'run or walk' },
+  strength: { label: 'Strength training', emoji: '💪', verb: 'strength training' },
+  cycle: { label: 'Cycling', emoji: '🚴', verb: 'cycling' },
+  swim: { label: 'Swimming', emoji: '🏊', verb: 'swimming' },
 }
 
 export const WORKOUT_LABEL: Record<Workout, string> = {

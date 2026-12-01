@@ -112,6 +112,14 @@ h1, h2, h3, .num, .btn, .countdown b, .stats b, .target { font-family: var(--dis
   background: rgba(8, 11, 24, 0.6); color: var(--cream); outline: none; font-size: 17px;
 }
 .field textarea { resize: vertical; line-height: 1.4; }
+.field select {
+  width: 100%; padding: 15px 18px; border-radius: 18px; border: 1px solid var(--line); background: rgba(8, 11, 24, 0.6);
+  color: var(--cream); font-size: 17px; appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--gold) 50%), linear-gradient(135deg, var(--gold) 50%, transparent 50%);
+  background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%; background-size: 6px 6px; background-repeat: no-repeat;
+}
+.field select:focus { border-color: var(--gold); outline: none; box-shadow: 0 0 0 3px rgba(244, 195, 77, 0.2); }
+.muted-off { opacity: 0.35; }
 .field input:focus, .field textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(244, 195, 77, 0.2); }
 .field input::placeholder { color: rgba(246, 239, 227, 0.4); }
 .field.inline { grid-template-columns: 1fr auto; align-items: center; }
@@ -192,6 +200,7 @@ h1, h2, h3, .num, .btn, .countdown b, .stats b, .target { font-family: var(--dis
 .stats span { font-size: 13px; color: var(--muted); }
 .stats.in-sheet div { background: rgba(255, 255, 255, 0.05); }
 .stats.in-sheet { margin-bottom: 16px; }
+.stats.in-sheet.two { grid-template-columns: repeat(2, 1fr); }
 .note { font-style: italic; color: var(--muted); }
 
 .section { font-size: 34px; margin: 28px 0 14px; color: rgba(246, 239, 227, 0.55); }

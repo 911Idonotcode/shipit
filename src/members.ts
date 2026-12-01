@@ -72,7 +72,7 @@ async function readMember(did: string, myTeams: Set<string> | 'all', roster: Ros
     const res = await xrpc('com.atproto.repo.listRecords', q)
     for (const r of res.records ?? []) {
       const v = r.value as DayRecord
-      if (v.year === YEAR && v.day >= 1 && v.day <= 24 && v.distanceMeters > 0) days.set(v.day, v)
+      if (v.year === YEAR && v.day >= 1 && v.day <= 24 && (v.distanceMeters > 0 || (v.durationSeconds ?? 0) > 0)) days.set(v.day, v)
     }
     cursor = res.cursor ?? ''
   } while (cursor)

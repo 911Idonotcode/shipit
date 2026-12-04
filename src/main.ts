@@ -1,9 +1,9 @@
 import './style.css'
-import { ACTIVITIES, ADMIN_HANDLES, APP_NAME, type ActivityType, HASHTAG, PLANS, QUOTES, WORKOUT_LABEL, type Plan, HOST_HANDLE, LAYOUT, YEAR } from './config'
+import { ACTIVITIES, ADMIN_HANDLES, APP_NAME, REACTIONS, type ReactionKind, type ActivityType, HASHTAG, PLANS, QUOTES, WORKOUT_LABEL, type Plan, HOST_HANDLE, LAYOUT, YEAR } from './config'
 import { initSession, signIn, signOut, type Session } from './auth'
 import {
   createTeam, deleteAll, deleteDay, effectiveTeams, emptyRoster, getProfile, isRemoved, listDays, rosterSet, saveDay,
-  photoUrl, saveProfile, saveRoster, teamCode, teamUri, updateTeam, type DayRecord, type Profile, type Roster, type Team, type Units,
+  listMyReactions, photoUrl, saveProfile, saveRoster, setReaction, teamCode, teamUri, updateTeam, type DayRecord, type Profile, type Roster, type Team, type Units,
 } from './data'
 import {
   currentDay, doorOpensAt, doorState, fmtDist, fmtDuration, fmtPace, metersFrom, milesToUnits, now,
@@ -31,6 +31,8 @@ let session: Session | null = null
 let profile: Profile | null = null
 let days = new Map<number, DayRecord>()
 let myHandle = ''
+/** My reactions, as "subjectDid|day|kind". */
+const myReacts = new Set<string>()
 let myPds = ''
 let roster: Roster = emptyRoster()
 /** Teams I'm on, after the organizer's adds/removes. */
@@ -590,7 +592,7 @@ function wallHtml(team: string) {
   return `<div class="wall">${items
     .map(({ m, p }) => `<button class="wall-card" data-photo="${esc(m.did)}|${p.day}" aria-label="${esc(m.name)}, day ${p.day}">
       <img src="${esc(p.thumb)}" alt="${esc(p.alt)}" loading="lazy" />
-      <span class="wall-cap">${avatarHtml(m, 'av mini')}<span><b>${esc(m.name.split(' ')[0])}${m.isYou ? ' (you)' : ''}</b><small>Day ${p.day} · ${recSummary(p.rec, u)}</small></span></span>
+      <span class="wall-cap">${avatarHtml(m, 'av mini')}<span><b>${esc(m.name.split(' ')[0])}${m.isYou ? ' (you)' : ''}</b><small>Day ${p.day} · ${recSummary(p.rec, u)}</small>${reactionSummary(m, p)}</span></span>
     </button>`)
     .join('')}</div>
     <p class="small board-note">Pictures people posted to Bluesky from their doors. Tap one to see it full size.</p>`
@@ -651,13 +653,69 @@ function openPhoto(m: Member, p: MemberPost, fromMember: boolean) {
     <img class="photo-full" src="${esc(p.full)}" alt="${esc(p.alt)}" />
     <p class="photo-stats">${esc(statLine(p.rec, u))}</p>
     ${p.rec.note ? `<p class="note">“${esc(p.rec.note)}”</p>` : ''}
+    <div class="react-box">${reactionBar(m, p)}</div>
     ${p.uri ? `<a class="btn btn-blue" href="${postUrl(p.uri)}" target="_blank" rel="noopener">View & like on Bluesky 🦋</a>` : ''}
     ${m.isYou ? `<button class="btn btn-ghost" data-manage>Change or remove this picture</button>` : ''}
     <button class="btn btn-ghost" data-back>${fromMember ? `Back to ${esc(m.name.split(' ')[0])}` : 'See all of ' + esc(m.name.split(' ')[0]) + '’s days'}</button>`,
     (el) => {
       $('[data-back]', el).addEventListener('click', () => openMember(m))
       el.querySelector('[data-manage]')?.addEventListener('click', () => openDoor(p.day))
+      bindReactions($('.react-box', el), m, p)
     })
+}
+
+// ── reactions ──
+const reactKey = (m: Member, p: MemberPost, k: ReactionKind) => `${m.did}|${p.day}|${k}`
+const reactCount = (m: Member, p: MemberPost, k: ReactionKind) => (p.reactions?.[k]?.length ?? 0) + (myReacts.has(reactKey(m, p, k)) ? 1 : 0)
+
+function reactionBar(m: Member, p: MemberPost) {
+  const own = m.isYou
+  const buttons = REACTIONS.map(({ kind, emoji, label }) => {
+    const mine = myReacts.has(reactKey(m, p, kind))
+    const n = reactCount(m, p, kind)
+    return `<button class="react${mine ? ' on' : ''}" data-react="${kind}" ${own ? 'disabled' : ''} aria-pressed="${mine}" aria-label="${label}${n ? `, ${n}` : ''}" title="${label}">
+      <span class="re">${emoji}</span>${n ? `<span class="rn">${n}</span>` : ''}</button>`
+  }).join('')
+  const who = REACTIONS.map(({ kind, emoji }) => {
+    const names = [...(myReacts.has(reactKey(m, p, kind)) ? ['You'] : []), ...(p.reactions?.[kind] ?? []).map((r) => r.name.split(' ')[0])]
+    return names.length ? `${emoji} ${names.map(esc).join(', ')}` : ''
+  }).filter(Boolean)
+  return `<div class="react-row">${buttons}</div>
+    <p class="small react-who">${who.length ? who.join(' · ') : own ? 'No reactions yet. Your teammates can react here.' : 'Be the first to cheer them on!'}</p>`
+}
+
+function bindReactions(box: HTMLElement, m: Member, p: MemberPost) {
+  box.querySelectorAll<HTMLButtonElement>('[data-react]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const kind = b.dataset.react as ReactionKind
+      const key = reactKey(m, p, kind)
+      const on = !myReacts.has(key)
+      on ? myReacts.add(key) : myReacts.delete(key)
+      box.innerHTML = reactionBar(m, p) // instant feedback
+      bindReactions(box, m, p)
+      try {
+        await setReaction(session!.agent, session!.did, m.did, p.day, kind, on)
+        const wall = document.querySelector<HTMLElement>('.board-list .wall')
+        if (wall) wall.closest<HTMLElement>('.board-list')!.innerHTML = teamBody(currentTeam()!)
+        const fresh = document.querySelector<HTMLElement>('.board-list')
+        if (fresh) bindBoard(fresh)
+      } catch (e) {
+        console.error(e)
+        on ? myReacts.delete(key) : myReacts.add(key)
+        box.innerHTML = reactionBar(m, p)
+        bindReactions(box, m, p)
+        toast('Couldn’t save your reaction. Try again.', 'err')
+      }
+    }),
+  )
+}
+
+function reactionSummary(m: Member, p: MemberPost) {
+  const parts = REACTIONS.map(({ kind, emoji }) => {
+    const n = reactCount(m, p, kind)
+    return n ? `<span${myReacts.has(reactKey(m, p, kind)) ? ' class="mine"' : ''}>${emoji} ${n}</span>` : ''
+  }).filter(Boolean)
+  return parts.length ? `<span class="react-sum">${parts.join('')}</span>` : ''
 }
 
 function boardHtml(team: string) {
@@ -1534,6 +1592,9 @@ async function boot() {
     const [p, d] = await Promise.all([getProfile(session.agent, session.did), listDays(session.agent, session.did), refreshRoster()])
     days = d
     profile = p
+    listMyReactions(session.agent, session.did)
+      .then((list) => list.forEach((r) => myReacts.add(`${r.subject}|${r.day}|${r.kind}`)))
+      .catch(() => {})
     if (!isDemo) pdsFor(session.did).then((p) => (myPds = p)).catch(() => {})
     myHandle = await session.agent.getProfile({ actor: session.did }).then(({ data }) => data.handle).catch(() => '')
     if (!profile) {

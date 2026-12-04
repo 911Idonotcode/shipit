@@ -350,6 +350,21 @@ h1, h2, h3, .num, .btn, .countdown b, .stats b, .target { font-family: var(--dis
 .quote figcaption { margin-top: 6px; font-size: 13px; color: var(--muted); }
 .quote cite { font-style: normal; }
 
+/* ── reactions ── */
+.react-box { margin: 4px 0 14px; }
+.react-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.react { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 4px; border-radius: 999px;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06); font-family: var(--display); font-weight: 800; transition: transform 0.12s; }
+.react:active { transform: scale(0.92); }
+.react .re { font-size: 22px; line-height: 1; }
+.react .rn { font-size: 16px; }
+.react.on { background: rgba(244, 195, 77, 0.18); border-color: var(--gold); color: var(--gold); }
+.react:disabled { opacity: 0.75; cursor: default; }
+.react-who { margin: 8px 2px 0; }
+.react-sum { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px; font-size: 12px; }
+.react-sum span { padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); }
+.react-sum span.mine { background: rgba(244, 195, 77, 0.22); color: var(--gold); }
+
 /* ── door picture ── */
 .pic-box { margin: 4px 0 14px; padding: 14px; border-radius: 18px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); }
 .pic-label { display: block; font-family: var(--display); font-weight: 800; margin-bottom: 8px; }

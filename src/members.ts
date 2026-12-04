@@ -1,6 +1,6 @@
-import { ADMIN_HANDLES, COLLECTION_DAY, COLLECTION_PROFILE, COLLECTION_ROSTER, YEAR } from './config'
+import { ADMIN_HANDLES, COLLECTION_DAY, COLLECTION_PROFILE, COLLECTION_REACTION, COLLECTION_ROSTER, YEAR, type ReactionKind } from './config'
 import { stats } from './calendar'
-import { effectiveTeams, emptyRoster, photoUrl, type DayRecord, type Profile, type Roster, type Team } from './data'
+import { effectiveTeams, emptyRoster, photoUrl, type Reaction, type DayRecord, type Profile, type Roster, type Team } from './data'
 
 /**
  * Team boards: runners who share a team with you, discovered via the Bluesky
@@ -35,6 +35,8 @@ export interface MemberPost {
   full: string
   alt: string
   rec: DayRecord
+  /** Teammates' reactions (not counting yours), by kind. */
+  reactions?: Partial<Record<ReactionKind, { did: string; name: string }[]>>
 }
 
 async function getJson(url: string) {
@@ -90,7 +92,20 @@ async function readMember(did: string, myTeams: Set<string> | 'all', roster: Ros
     }
     cursor = res.cursor ?? ''
   } while (cursor)
-  return { did, name: prof.name, days, teams: shared, pds }
+  const given: Reaction[] = []
+  try {
+    let rc = ''
+    do {
+      const q: Record<string, string> = { repo: did, collection: COLLECTION_REACTION, limit: '100' }
+      if (rc) q.cursor = rc
+      const res = await xrpc('com.atproto.repo.listRecords', q)
+      for (const r of res.records ?? []) given.push(r.value as Reaction)
+      rc = res.cursor ?? ''
+    } while (rc)
+  } catch {
+    /* no reactions yet */
+  }
+  return { did, name: prof.name, days, teams: shared, pds, given }
 }
 
 /** Bluesky handles + avatars, 25 at a time. */
@@ -136,7 +151,18 @@ export async function loadMembers(self: { did: string; profile: Profile; days: M
   return finish([me, ...others], self.did)
 }
 
-async function finish(all: { did: string; name: string; days: Map<number, DayRecord>; teams: string[]; pds?: string }[], selfDid: string) {
+async function finish(all: { did: string; name: string; days: Map<number, DayRecord>; teams: string[]; pds?: string; given?: Reaction[] }[], selfDid: string) {
+  // reactions teammates gave, grouped by picture (yours are tracked separately in the app)
+  const reacts = new Map<string, Partial<Record<ReactionKind, { did: string; name: string }[]>>>()
+  for (const m of all) {
+    if (m.did === selfDid) continue
+    for (const r of m.given ?? []) {
+      const key = `${r.subject}|${r.day}`
+      const byKind = reacts.get(key) ?? {}
+      ;(byKind[r.kind] ??= []).push({ did: m.did, name: m.name || 'Teammate' })
+      reacts.set(key, byKind)
+    }
+  }
   const images = await postImages(all.flatMap((m) => [...m.days.values()].filter((r) => !r.photo).map((r) => r.postUri).filter((u): u is string => !!u)))
   await Promise.all(all.filter((m) => !m.pds && [...m.days.values()].some((r) => r.photo)).map(async (m) => (m.pds = await pdsOf(m.did).catch(() => undefined))))
   const bsky = await bskyProfiles(all.map((m) => m.did))
@@ -158,9 +184,10 @@ async function finish(all: { did: string; name: string; days: Map<number, DayRec
         posts: [...m.days.values()]
           .map((r): MemberPost | null => {
             const own = m.pds ? photoUrl(m.pds, m.did, r.photo) : null
-            if (own) return { day: r.day, uri: r.postUri ?? '', rec: r, thumb: own, full: own, alt: `${m.name}, day ${r.day}` }
+            const reactions = reacts.get(`${m.did}|${r.day}`) ?? {}
+            if (own) return { day: r.day, uri: r.postUri ?? '', rec: r, thumb: own, full: own, alt: `${m.name}, day ${r.day}`, reactions }
             const img = r.postUri ? images.get(r.postUri) : undefined
-            return img ? { day: r.day, uri: r.postUri!, rec: r, ...img } : null
+            return img ? { day: r.day, uri: r.postUri!, rec: r, ...img, reactions } : null
           })
           .filter((p): p is MemberPost => !!p)
           .sort((a, b) => b.day - a.day),

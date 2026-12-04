@@ -112,7 +112,15 @@ export async function demoPhotos(members: { did: string; name: string; isYou: bo
       const canvas = document.createElement('canvas')
       await drawCard(canvas, { rec: rec as any, units: 'mi', streak: 1 + (seed % 6), doors: day, photo: await photo(seed), handle: m.name.split(' ')[0].toLowerCase() + '.bsky.social' })
       const url = canvas.toDataURL('image/jpeg', 0.7)
-      out[m.did].push({ day, uri: (rec as any).postUri, thumb: url, full: url, alt: `${m.name}, day ${day}`, rec })
+      const kinds = ['heart', 'thumbs', 'highfive', 'smile'] as const
+      const others = members.filter((x) => x.did !== m.did && !x.isYou)
+      const reactions: Record<string, { did: string; name: string }[]> = {}
+      others.forEach((o, i) => {
+        if ((seed + i) % 3 === 0) return
+        const k = kinds[(seed + i * 2) % kinds.length]
+        ;(reactions[k] ??= []).push({ did: o.did, name: o.name })
+      })
+      out[m.did].push({ day, uri: (rec as any).postUri, thumb: url, full: url, alt: `${m.name}, day ${day}`, rec, reactions } as any)
     }
     out[m.did].sort((a, b) => b.day - a.day)
   }

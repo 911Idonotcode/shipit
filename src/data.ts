@@ -1,5 +1,5 @@
 import type { Agent } from '@atproto/api'
-import { COLLECTION_DAY, COLLECTION_PROFILE, COLLECTION_ROSTER, COLLECTION_TEAM, YEAR, type ActivityType, type Plan } from './config'
+import { COLLECTION_DAY, COLLECTION_PROFILE, COLLECTION_REACTION, COLLECTION_ROSTER, COLLECTION_TEAM, YEAR, type ActivityType, type Plan, type ReactionKind } from './config'
 
 export type Units = 'mi' | 'km'
 
@@ -89,7 +89,7 @@ export async function deleteDay(agent: Agent, did: string, day: number) {
 
 /** Removes every calendar record (all years), profile and teams you created. Bluesky posts are left alone. */
 export async function deleteAll(agent: Agent, did: string) {
-  for (const collection of [COLLECTION_DAY, COLLECTION_PROFILE, COLLECTION_TEAM, COLLECTION_ROSTER]) {
+  for (const collection of [COLLECTION_DAY, COLLECTION_PROFILE, COLLECTION_TEAM, COLLECTION_ROSTER, COLLECTION_REACTION]) {
     let cursor: string | undefined
     do {
       const res = await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: 100, cursor })
@@ -206,4 +206,37 @@ export function photoUrl(pds: string, did: string, photo: unknown): string | nul
   if (demo) return demo
   const cid = blobCid(photo)
   return cid ? `${pds.replace(/\/$/, '')}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${cid}` : null
+}
+
+// ── reactions: stored in the reactor's own repo, one record per (picture, kind) ──
+export interface Reaction {
+  /** Whose picture: their DID, and the door day it belongs to. */
+  subject: string
+  day: number
+  kind: ReactionKind
+  createdAt: string
+}
+const reactionKey = (subject: string, day: number, kind: ReactionKind) => `${kind}~${day}~${subject}`
+
+export async function listMyReactions(agent: Agent, did: string): Promise<Reaction[]> {
+  const out: Reaction[] = []
+  let cursor: string | undefined
+  do {
+    const res = await agent.com.atproto.repo.listRecords({ repo: did, collection: COLLECTION_REACTION, limit: 100, cursor })
+    for (const r of res.data.records) out.push(r.value as unknown as Reaction)
+    cursor = res.data.cursor
+  } while (cursor)
+  return out
+}
+
+export async function setReaction(agent: Agent, did: string, subject: string, day: number, kind: ReactionKind, on: boolean) {
+  const rkey = reactionKey(subject, day, kind)
+  if (on) {
+    await agent.com.atproto.repo.putRecord({
+      repo: did, collection: COLLECTION_REACTION, rkey,
+      record: { $type: COLLECTION_REACTION, subject, day, kind, createdAt: new Date().toISOString() }, validate: false,
+    })
+  } else {
+    await agent.com.atproto.repo.deleteRecord({ repo: did, collection: COLLECTION_REACTION, rkey })
+  }
 }

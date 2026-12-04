@@ -136,6 +136,15 @@ export const ACTIVITIES: Record<ActivityType, { label: string; emoji: string; ve
   swim: { label: 'Swimming', emoji: '🏊', verb: 'swimming' },
 }
 
+/** Reactions teammates can leave on each other's pictures. */
+export type ReactionKind = 'thumbs' | 'smile' | 'highfive' | 'heart'
+export const REACTIONS: { kind: ReactionKind; emoji: string; label: string }[] = [
+  { kind: 'thumbs', emoji: '👍', label: 'Thumbs up' },
+  { kind: 'smile', emoji: '😊', label: 'Smile' },
+  { kind: 'highfive', emoji: '🙌', label: 'High five' },
+  { kind: 'heart', emoji: '❤️', label: 'Heart' },
+]
+
 export const WORKOUT_LABEL: Record<Workout, string> = {
   easy: 'Easy run or walk',
   long: 'Saturday long one 🌲',
@@ -164,6 +173,7 @@ export const COLLECTION_DAY = `${NS}.day`
 export const COLLECTION_PROFILE = `${NS}.profile`
 export const COLLECTION_TEAM = `${NS}.team`
 export const COLLECTION_ROSTER = `${NS}.roster`
+export const COLLECTION_REACTION = `${NS}.reaction`
 
 export const MI_TO_KM = 1.609344
 

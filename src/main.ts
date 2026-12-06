@@ -7,7 +7,7 @@ import {
 } from './data'
 import {
   currentDay, doorOpensAt, doorState, fmtDist, fmtDuration, fmtPace, metersFrom, milesToUnits, now,
-  getPlan, parseDuration, setPlan, stats, target, toUnits,
+  fmtMinutes, getPlan, parseDuration, setPlan, stats, target, toUnits,
 } from './calendar'
 import { activitiesOn, connectStrava, disconnectStrava, handleStravaReturn, stravaAthlete, stravaConnected, stravaEnabled, type Activity } from './strava'
 import { attachHandleTypeahead } from './typeahead'
@@ -52,7 +52,7 @@ const quoteHtml = (d: number) => {
 const isRun = (r: DayRecord) => (r.activity ?? 'run') === 'run'
 /** "3 mi" for runs/walks, "45 min 💪" for the rest. */
 const recSummary = (r: DayRecord, u: Units) =>
-  isRun(r) ? fmtDist(toUnits(r.distanceMeters, u), u) : `${Math.round((r.durationSeconds ?? 0) / 60)} min ${ACTIVITIES[r.activity!].emoji}`
+  isRun(r) ? fmtDist(toUnits(r.distanceMeters, u), u) : `${fmtMinutes(r.durationSeconds ?? 0)} ${ACTIVITIES[r.activity!].emoji}`
 const howHtml = (d: number) => (target(d).how ? `<p class="how">📝 ${esc(target(d).how!)}</p>` : '')
 const planOf = (uri: string): Plan => teamInfo.get(uri)?.level ?? 'easy'
 /** Suggestions follow the selected team's plan, or your own plan when solo. */
@@ -1196,7 +1196,7 @@ function openDoor(day: number) {
         <div><b>${pace ? pace.split(' ')[0] : '–'}</b><span>Pace${pace ? ' /' + u : ''}</span></div>
       </div>` : `<div class="stats in-sheet two">
         <div><b>${ACTIVITIES[rec.activity!].emoji}</b><span>${ACTIVITIES[rec.activity!].label}</span></div>
-        <div><b>${Math.round((rec.durationSeconds ?? 0) / 60)}<small>min</small></b><span>Minutes</span></div>
+        <div><b>${(rec.durationSeconds ?? 0) % 60 ? fmtDuration(rec.durationSeconds ?? 0) : `${(rec.durationSeconds ?? 0) / 60}<small>min</small>`}</b><span>Time</span></div>
       </div>`}
       ${rec.note ? `<p class="note">“${esc(rec.note)}”</p>` : ''}
       ${pictureSection(rec)}
@@ -1267,6 +1267,33 @@ function openPreview(plan: Plan = profile ? currentPlan() : 'easy') {
   })
 }
 
+// ── time entry: separate hr / min / sec boxes (the iPhone number pad has no ":") ──
+function timeInputs(sec?: number) {
+  const t = Math.round(sec ?? 0)
+  const v = (n: number) => (t ? String(n) : '')
+  const box = (name: string, label: string, val: string, ph: string) =>
+    `<label class="tbox"><input name="${name}" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="${ph}" value="${val}" aria-label="${label}" /><span>${label}</span></label>`
+  return `<div class="time-input">${box('t_h', 'hr', t >= 3600 ? v(Math.floor(t / 3600)) : '', '0')}<b>:</b>${box('t_m', 'min', v(Math.floor((t % 3600) / 60)), '00')}<b>:</b>${box('t_s', 'sec', v(t % 60), '00')}</div>`
+}
+
+function setTimeInputs(form: HTMLFormElement, sec: number) {
+  const t = Math.round(sec)
+  const set = (n: string, v: number) => ((form.elements.namedItem(n) as HTMLInputElement).value = String(v))
+  set('t_h', Math.floor(t / 3600))
+  set('t_m', Math.floor((t % 3600) / 60))
+  set('t_s', t % 60)
+}
+
+/** Seconds from the three boxes: undefined if all empty, NaN if something's off. */
+function readTimeInputs(fd: FormData): number | undefined {
+  const raw = ['t_h', 't_m', 't_s'].map((n) => String(fd.get(n) ?? '').trim())
+  if (raw.every((r) => !r)) return undefined
+  if (raw.some((r) => r && !/^\d+$/.test(r))) return NaN
+  const [h, m, s] = raw.map((r) => Number(r || 0))
+  if (s > 59 || (h > 0 && m > 59) || h > 24 || m > 600) return NaN
+  return h * 3600 + m * 60 + s || undefined
+}
+
 function openLog(day: number) {
   const t = target(day)
   const u = units()
@@ -1285,14 +1312,9 @@ function openLog(day: number) {
     <form class="log" novalidate>
       <label class="field"><span>What did you do?</span>
         <select name="activity">${(Object.keys(ACTIVITIES) as ActivityType[]).map((a) => `<option value="${a}" ${(rec?.activity ?? 'run') === a ? 'selected' : ''}>${ACTIVITIES[a].emoji} ${ACTIVITIES[a].label}</option>`).join('')}</select></label>
-      <div class="field minutes-field" hidden><span>Minutes</span>
-        <input name="minutes" inputmode="numeric" placeholder="e.g. 30" value="${rec && !isRun(rec) ? Math.round((rec.durationSeconds ?? 0) / 60) : ''}" /></div>
-      <div class="row run-fields">
-        <label class="field"><span>Your ${u === 'mi' ? 'miles' : 'km'}</span>
-          <input name="dist" inputmode="decimal" value="${fmtDist(dist, u, false)}" required /></label>
-        <label class="field"><span>Time <em>(optional)</em></span>
-          <input name="time" inputmode="numeric" placeholder="mm:ss" value="${rec?.durationSeconds ? fmtDuration(rec.durationSeconds) : ''}" /></label>
-      </div>
+      <label class="field run-fields"><span>Your ${u === 'mi' ? 'miles' : 'km'}</span>
+        <input name="dist" inputmode="decimal" value="${fmtDist(dist, u, false)}" required /></label>
+      <div class="field"><span class="time-label">Time <em>(optional)</em></span>${timeInputs(rec?.durationSeconds)}</div>
       <label class="field"><span>Note <em>(optional)</em></span>
         <input name="note" maxlength="140" placeholder="Snack of the day? 🥐" value="${esc(rec?.note ?? '')}" /></label>
       <p class="error" hidden></p>
@@ -1305,11 +1327,12 @@ function openLog(day: number) {
       const syncActivity = () => {
         const run = sel.value === 'run'
         $('.run-fields', form).hidden = !run
-        $('.minutes-field', form).hidden = run
+        $('.time-label', form).innerHTML = run ? 'Time <em>(optional)</em>' : 'How long?'
         el.querySelectorAll<HTMLElement>('.target-chip, .how, [data-import], [data-connect]').forEach((n) => n.classList.toggle('muted-off', !run))
       }
       sel.addEventListener('change', syncActivity)
       syncActivity()
+      form.addEventListener('input', () => ($('.error', form).hidden = true))
       el.querySelector('[data-connect]')?.addEventListener('click', connectStrava)
       el.querySelector<HTMLButtonElement>('[data-import]')?.addEventListener('click', (e) =>
         busy(e.currentTarget as HTMLButtonElement, 'Checking Strava…', async () => {
@@ -1322,7 +1345,7 @@ function openLog(day: number) {
           }
           const fill = (a: { distance: number; moving_time: number; name: string; id?: number }) => {
             ;(form.elements.namedItem('dist') as HTMLInputElement).value = fmtDist(toUnits(a.distance, u), u, false)
-            ;(form.elements.namedItem('time') as HTMLInputElement).value = fmtDuration(a.moving_time)
+            setTimeInputs(form, a.moving_time)
             const note = form.elements.namedItem('note') as HTMLInputElement
             if (!note.value) note.value = a.name.slice(0, 140)
             stravaId = a.id
@@ -1356,14 +1379,14 @@ function openLog(day: number) {
         let dur: number | undefined
         if (activity === 'run') {
           const distVal = parseFloat(String(fd.get('dist')).replace(',', '.'))
-          dur = parseDuration(String(fd.get('time') ?? ''))
+          dur = readTimeInputs(fd)
           if (!(distVal > 0 && distVal < 200)) return showErr(err, 'Enter how far you went.')
-          if (Number.isNaN(dur)) return showErr(err, 'Time looks off. Try 32:15 or 1:02:30.')
+          if (Number.isNaN(dur)) return showErr(err, 'Time looks off. Use whole numbers, and 0–59 for minutes and seconds.')
           distanceMeters = Math.round(metersFrom(distVal, u))
         } else {
-          const mins = parseInt(String(fd.get('minutes') ?? ''), 10)
-          if (!(mins > 0 && mins <= 600)) return showErr(err, 'Enter how many minutes you trained.')
-          dur = mins * 60
+          dur = readTimeInputs(fd)
+          if (Number.isNaN(dur)) return showErr(err, 'Time looks off. Use whole numbers, and 0–59 for minutes and seconds.')
+          if (!dur) return showErr(err, 'Enter how long you trained.')
         }
         const next: DayRecord = {
           year: YEAR,
@@ -1373,6 +1396,7 @@ function openLog(day: number) {
           ...(dur ? { durationSeconds: dur } : {}),
           ...(String(fd.get('note') ?? '').trim() ? { note: String(fd.get('note')).trim() } : {}),
           ...(rec?.postUri ? { postUri: rec.postUri } : {}),
+          ...(rec?.photo ? { photo: rec.photo } : {}),
           ...(stravaId ? { stravaActivityId: stravaId } : {}),
           completedAt: rec?.completedAt ?? new Date().toISOString(),
         }

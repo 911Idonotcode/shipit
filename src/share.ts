@@ -1,5 +1,6 @@
 import { RichText, type Agent } from '@atproto/api'
 import { ACTIVITIES, APP_NAME, HASHTAG } from './config'
+import { fmtMinutes } from './calendar'
 import { fmtDist, fmtDuration, fmtPace, target, toUnits } from './calendar'
 import type { DayRecord, Units } from './data'
 
@@ -159,11 +160,12 @@ export async function drawCard(canvas: HTMLCanvasElement, input: CardInput) {
   const act = rec.activity ?? 'run'
   ctx.fillStyle = C.gold
   ctx.font = '800 170px Gabarito'
-  const bigStr = act === 'run' ? fmtDist(dist, units, false) : String(Math.round((rec.durationSeconds ?? 0) / 60))
+  const secs = Math.round(rec.durationSeconds ?? 0)
+  const bigStr = act === 'run' ? fmtDist(dist, units, false) : secs % 60 ? fmtDuration(secs) : String(secs / 60)
   ctx.fillText(bigStr, 58, y)
   const dw = ctx.measureText(bigStr).width
   ctx.font = '800 64px Gabarito'
-  ctx.fillText(act === 'run' ? units : 'min', 58 + dw + 18, y)
+  ctx.fillText(act === 'run' ? units : secs % 60 ? '' : 'min', 58 + dw + 18, y)
 
   // stat chips
   const chips: [string, string][] = []
@@ -269,7 +271,7 @@ export async function toJpeg(canvas: HTMLCanvasElement, maxBytes = 950_000): Pro
 export function defaultPostText(input: CardInput): string {
   const { rec, units } = input
   const act = rec.activity ?? 'run'
-  const parts = act === 'run' ? [fmtDist(toUnits(rec.distanceMeters, units), units)] : [`${Math.round((rec.durationSeconds ?? 0) / 60)} min ${ACTIVITIES[act].verb}`]
+  const parts = act === 'run' ? [fmtDist(toUnits(rec.distanceMeters, units), units)] : [`${fmtMinutes(rec.durationSeconds ?? 0)} ${ACTIVITIES[act].verb}`]
   if (act === 'run' && rec.durationSeconds) {
     parts.push(fmtDuration(rec.durationSeconds))
     parts.push(fmtPace(rec.distanceMeters, rec.durationSeconds, units))

@@ -56,6 +56,12 @@ export function fmtDuration(sec: number) {
   return `${h ? h + ':' : ''}${mm}:${String(s).padStart(2, '0')}`
 }
 
+/** "45 min" when whole minutes, otherwise "45:30" (or "1:05:30"). */
+export function fmtMinutes(sec: number) {
+  const s = Math.round(sec)
+  return s % 60 === 0 ? `${s / 60} min` : fmtDuration(s)
+}
+
 export function fmtPace(meters: number, sec: number, units: Units) {
   const dist = toUnits(meters, units)
   if (!dist || !sec) return ''

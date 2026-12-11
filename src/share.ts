@@ -101,12 +101,12 @@ export async function drawCard(canvas: HTMLCanvasElement, input: CardInput, form
   ctx.strokeStyle = 'rgba(30,40,30,.9)'
   ctx.lineWidth = 4
   ctx.beginPath()
-  ctx.moveTo(0, 28 + TOP)
-  for (let i = 0; i <= 8; i++) ctx.quadraticCurveTo(i * 135 + 67, 58 + TOP, (i + 1) * 135, 28 + TOP)
+  ctx.moveTo(0, 28)
+  for (let i = 0; i <= 8; i++) ctx.quadraticCurveTo(i * 135 + 67, 58, (i + 1) * 135, 28)
   ctx.stroke()
   bulbs.forEach((c, i) => {
     const x = 60 + i * 120
-    const y = 52 + TOP + (i % 2) * 6
+    const y = 52 + (i % 2) * 6
     ctx.save()
     ctx.shadowColor = c
     ctx.shadowBlur = 28

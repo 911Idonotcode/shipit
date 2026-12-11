@@ -85,16 +85,29 @@ export async function drawCard(canvas: HTMLCanvasElement, input: CardInput, form
 
   // legibility gradients
   let g = ctx.createLinearGradient(0, 0, 0, 300 + TOP)
-  g.addColorStop(0, 'rgba(8,11,24,.75)')
+  g.addColorStop(0, `rgba(8,11,24,${story ? 0.55 : 0.75})`)
   g.addColorStop(1, 'rgba(8,11,24,0)')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, W, 300 + TOP)
-  g = ctx.createLinearGradient(0, H * (story ? 0.4 : 0.42), 0, H)
-  g.addColorStop(0, 'rgba(8,11,24,0)')
-  g.addColorStop(0.45, 'rgba(8,11,24,.78)')
-  g.addColorStop(1, 'rgba(8,11,24,.96)')
-  ctx.fillStyle = g
-  ctx.fillRect(0, H * 0.42, W, H * 0.58)
+  if (story) {
+    // Story: keep the photo visible edge to edge; only a soft shade behind the stats
+    g = ctx.createLinearGradient(0, H * 0.5, 0, H)
+    g.addColorStop(0, 'rgba(8,11,24,0)')
+    g.addColorStop(0.45, 'rgba(8,11,24,.5)')
+    g.addColorStop(1, 'rgba(8,11,24,.62)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, H * 0.5, W, H * 0.5)
+    // a soft shadow keeps the text readable on bright photos
+    ctx.shadowColor = 'rgba(0,0,0,.55)'
+    ctx.shadowBlur = 16
+  } else {
+    g = ctx.createLinearGradient(0, H * 0.42, 0, H)
+    g.addColorStop(0, 'rgba(8,11,24,0)')
+    g.addColorStop(0.45, 'rgba(8,11,24,.78)')
+    g.addColorStop(1, 'rgba(8,11,24,.96)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, H * 0.42, W, H * 0.58)
+  }
 
   // ── string of lights ──
   const bulbs = ['#f4c34d', '#e5394a', '#3fb7e8', '#18a66f', '#f4c34d', '#e5394a', '#3fb7e8', '#18a66f', '#f4c34d']

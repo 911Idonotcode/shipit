@@ -5,7 +5,11 @@ import { fmtDist, fmtDuration, fmtPace, target, toUnits } from './calendar'
 import type { DayRecord, Units } from './data'
 
 export const W = 1080
-export const H = 1350 // 4:5 — works for Bluesky and the Instagram feed
+/** 4:5 — Bluesky and Instagram feed posts. */
+export const POST_H = 1350
+/** 9:16 — Instagram Stories (full phone screen). */
+export const STORY_H = 1920
+export type CardFormat = 'post' | 'story'
 
 export interface CardInput {
   rec: DayRecord
@@ -37,7 +41,12 @@ export async function loadPhoto(file: File): Promise<ImageBitmap> {
   return createImageBitmap(file, { imageOrientation: 'from-image' } as ImageBitmapOptions)
 }
 
-export async function drawCard(canvas: HTMLCanvasElement, input: CardInput) {
+export async function drawCard(canvas: HTMLCanvasElement, input: CardInput, format: CardFormat = 'post') {
+  const story = format === 'story'
+  const H = story ? STORY_H : POST_H
+  // Stories: keep content clear of Instagram's own top bar (profile, progress) and bottom bar (reply box)
+  const TOP = story ? 210 : 0
+  const BOT = story ? 250 : 0
   await Promise.all([
     document.fonts.load('800 100px Gabarito'),
     document.fonts.load('600 40px Figtree'),
@@ -75,12 +84,12 @@ export async function drawCard(canvas: HTMLCanvasElement, input: CardInput) {
   }
 
   // legibility gradients
-  let g = ctx.createLinearGradient(0, 0, 0, 300)
+  let g = ctx.createLinearGradient(0, 0, 0, 300 + TOP)
   g.addColorStop(0, 'rgba(8,11,24,.75)')
   g.addColorStop(1, 'rgba(8,11,24,0)')
   ctx.fillStyle = g
-  ctx.fillRect(0, 0, W, 300)
-  g = ctx.createLinearGradient(0, H * 0.42, 0, H)
+  ctx.fillRect(0, 0, W, 300 + TOP)
+  g = ctx.createLinearGradient(0, H * (story ? 0.4 : 0.42), 0, H)
   g.addColorStop(0, 'rgba(8,11,24,0)')
   g.addColorStop(0.45, 'rgba(8,11,24,.78)')
   g.addColorStop(1, 'rgba(8,11,24,.96)')
@@ -92,12 +101,12 @@ export async function drawCard(canvas: HTMLCanvasElement, input: CardInput) {
   ctx.strokeStyle = 'rgba(30,40,30,.9)'
   ctx.lineWidth = 4
   ctx.beginPath()
-  ctx.moveTo(0, 28)
-  for (let i = 0; i <= 8; i++) ctx.quadraticCurveTo(i * 135 + 67, 58, (i + 1) * 135, 28)
+  ctx.moveTo(0, 28 + TOP)
+  for (let i = 0; i <= 8; i++) ctx.quadraticCurveTo(i * 135 + 67, 58 + TOP, (i + 1) * 135, 28 + TOP)
   ctx.stroke()
   bulbs.forEach((c, i) => {
     const x = 60 + i * 120
-    const y = 52 + (i % 2) * 6
+    const y = 52 + TOP + (i % 2) * 6
     ctx.save()
     ctx.shadowColor = c
     ctx.shadowBlur = 28
@@ -112,7 +121,7 @@ export async function drawCard(canvas: HTMLCanvasElement, input: CardInput) {
 
   // ── gift badge with day number ──
   const bx = 64
-  const by = 140
+  const by = 140 + TOP
   const bs = 150
   ctx.save()
   ctx.shadowColor = 'rgba(244,195,77,.7)'
@@ -151,7 +160,7 @@ export async function drawCard(canvas: HTMLCanvasElement, input: CardInput) {
 
   // ── bottom block ──
   const dist = toUnits(rec.distanceMeters, units)
-  let y = H - 470
+  let y = H - 470 - BOT
   ctx.fillStyle = C.cream
   ctx.font = '800 46px Gabarito'
   ctx.fillText((rec.activity ?? 'run') === 'run' ? t.title : ACTIVITIES[rec.activity!].label, 64, y)
@@ -198,10 +207,10 @@ export async function drawCard(canvas: HTMLCanvasElement, input: CardInput) {
   // footer
   ctx.fillStyle = C.muted
   ctx.font = '600 30px Figtree'
-  ctx.fillText(input.team || (input.handle ? `@${input.handle}` : APP_NAME), 64, H - 62, W - 128 - 260)
+  ctx.fillText(input.team || (input.handle ? `@${input.handle}` : APP_NAME), 64, H - 62 - BOT, W - 128 - 260)
   ctx.textAlign = 'right'
   ctx.fillStyle = C.gold
-  ctx.fillText(`#${HASHTAG}`, W - 64, H - 62)
+  ctx.fillText(`#${HASHTAG}`, W - 64, H - 62 - BOT)
   ctx.textAlign = 'left'
 
   // candy stripe
@@ -262,8 +271,8 @@ export async function toJpeg(canvas: HTMLCanvasElement, maxBytes = 950_000): Pro
     if (blob.size <= maxBytes) return blob
   }
   const small = document.createElement('canvas')
-  small.width = W * 0.75
-  small.height = H * 0.75
+  small.width = canvas.width * 0.75
+  small.height = canvas.height * 0.75
   small.getContext('2d')!.drawImage(canvas, 0, 0, small.width, small.height)
   return new Promise<Blob>((res) => small.toBlob((b) => res(b!), 'image/jpeg', 0.8))
 }
@@ -298,7 +307,7 @@ export async function postToBluesky(agent: Agent, text: string, image: Blob, alt
     facets: rt.facets,
     embed: {
       $type: 'app.bsky.embed.images',
-      images: [{ image: data.blob, alt, aspectRatio: { width: W, height: H } }],
+      images: [{ image: data.blob, alt, aspectRatio: { width: W, height: POST_H } }],
     },
     createdAt: new Date().toISOString(),
   })

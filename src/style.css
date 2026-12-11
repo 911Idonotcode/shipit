@@ -170,6 +170,9 @@ h1, h2, h3, .num, .btn, .countdown b, .stats b, .target { font-family: var(--dis
 .btn-green { background: linear-gradient(90deg, var(--green), var(--green2)); color: #fff; box-shadow: 0 10px 30px rgba(21, 164, 108, 0.3); }
 .btn-blue { background: var(--sky); color: #fff; box-shadow: 0 10px 30px rgba(17, 133, 254, 0.3); }
 .btn-insta { background: linear-gradient(90deg, #f58529, #dd2a7b 50%, #8134af); color: #fff; }
+.insta-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.insta-row .btn { flex-direction: column; gap: 2px; font-size: 17px; padding: 13px 8px; margin-bottom: 12px; }
+.insta-row small { font-family: var(--body); font-weight: 600; font-size: 12px; opacity: 0.85; }
 .btn-ghost { background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); }
 .btn.danger, .link.danger { color: #ff8b95; }
 .link { display: block; margin: 4px auto 0; background: none; border: 0; text-decoration: underline; font-size: 15px; }

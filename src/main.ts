@@ -1450,8 +1450,11 @@ function openShare(day: number, justOpened = false) {
       <small class="count"></small>
     </label>
     <button class="btn btn-blue" data-bsky>Post to Bluesky 🦋</button>
-    <button class="btn btn-insta" data-insta>Share to Instagram</button>
-    <p class="small center">Instagram opens from your phone's share sheet. The caption is copied, so just paste it. On a computer the image downloads instead.</p>
+    <div class="insta-row">
+      <button class="btn btn-insta" data-insta="story">Instagram Story<small>full screen 9:16</small></button>
+      <button class="btn btn-insta" data-insta="post">Instagram post<small>feed 4:5</small></button>
+    </div>
+    <p class="small center">Opens your phone's share sheet: pick Instagram. The caption is copied, so just paste it. On a computer the image downloads instead.</p>
     <p class="posted small center" hidden></p>`,
     async (el) => {
       const canvas = $<HTMLCanvasElement>('canvas', el)
@@ -1503,15 +1506,20 @@ function openShare(day: number, justOpened = false) {
         })
       })
 
-      $<HTMLButtonElement>('[data-insta]', el).addEventListener('click', (e) =>
+      el.querySelectorAll<HTMLButtonElement>('[data-insta]').forEach((b) => b.addEventListener('click', (e) =>
         busy(e.currentTarget as HTMLButtonElement, 'Preparing…', async () => {
-          const img = await toJpeg(canvas, 8_000_000)
+          let src = canvas
+          if (b.dataset.insta === 'story') {
+            src = document.createElement('canvas')
+            await drawCard(src, input, 'story')
+          }
+          const img = await toJpeg(src, 8_000_000)
           const caption = ta.value
           const r = await shareImage(img, day, caption)
           if (r === 'downloaded') toast('Image saved. Caption copied to your clipboard.')
           if (r === 'shared') toast('Caption copied. Paste it in Instagram.')
         }),
-      )
+      ))
     })
 }
 
